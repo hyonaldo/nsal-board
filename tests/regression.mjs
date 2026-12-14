@@ -2855,7 +2855,8 @@ async function futsalTests(browser) {
   await ten.page.locator('[data-testid="futsal-random"]').click()
   await sleep(600)
   const c10 = await ten.page.$$eval('[data-futsal-zone]', (els) => els.map((e) => e.querySelectorAll('.token').length))
-  check('랜덤 배정: 10명 → 4/3/3', JSON.stringify(c10) === JSON.stringify([4, 3, 3]), JSON.stringify(c10))
+  // 남는 1명이 어느 팀으로 가는지는 매번 셔플이라, 팀 순서가 아니라 인원 구성(4/3/3)으로 본다
+  check('랜덤 배정: 10명 → 4/3/3', JSON.stringify([...c10].sort()) === JSON.stringify([3, 3, 4]), JSON.stringify(c10))
   await ten.context.close()
 
   // 모바일 390: 풋살 화면 레이아웃 · 터치 드래그
@@ -2881,6 +2882,208 @@ async function futsalTests(browser) {
   await mobile.context.close()
 }
 
+// ---------------------------------------------------------------------------
+// 풋살 화면 레이아웃 (2026-12-14 지시): 3팀 고정 · vs 상대팀 자리 버튼 · 팀별 말 색 · 크랙/올드 분산
+// ---------------------------------------------------------------------------
+const NSAL18 = ['완기', '정욱', '성민', '무영', '건욱', '효균', '동영', '정우', '윤제',
+  '영호', '준영', '종혁', '유진', '현준', '도익', '성구', '동원', '동균']
+
+function nsalSeed() {
+  return [
+    ...NSAL18.map((name, i) => ({ id: `ns${i}`, name, group: 'attending', guest: false, pos: null })),
+    { id: 'nsx', name: '시경', group: 'absent', guest: false, pos: null },
+  ]
+}
+
+const CRACK = ['동균', '준석', '성민', '승우', '윤제', '유진']
+const OLD = ['효균', '무영', '정욱', '성구', '영호', '용호']
+
+async function futsalLayoutTests(browser) {
+  console.log('\n== 풋살 레이아웃 (3팀 고정 · 상단 버튼 · 팀 색 · 분산) ==')
+  const { context, page, state } = await makePage(browser, {
+    viewport: { width: 1440, height: 900 },
+    seed: nsalSeed(),
+  })
+  check('준비: 참석 18명', (await page.$$eval('[data-zone="attending"] .token', (els) => els.length)) === 18)
+  check('11:11 화면에는 상대팀 입력이 그대로', await exists(page, '.match-opp'))
+
+  await page.locator('[data-testid="futsal-mode"]').click()
+  await page.waitForSelector('[data-testid="futsal-board"]')
+
+  // 1) vs 상대팀 자리에 랜덤/이미지 버튼, 별도 '풋살 3팀' 줄 없음
+  check('풋살: vs·상대팀 입력 숨김', !(await exists(page, '.match-opp')) && !(await exists(page, '.match-vs')))
+  const bar = await page.evaluate(() => {
+    const strip = document.querySelector('.match-strip')
+    const random = document.querySelector('[data-testid="futsal-random"]')
+    const share = document.querySelector('[data-testid="futsal-share"]')
+    const row = strip?.querySelector('.match-row-main')
+    return {
+      inStrip: Boolean(random && strip?.contains(random) && share && strip?.contains(share)),
+      inFirstRow: Boolean(row && row.contains(random) && row.contains(share)),
+      head: Boolean(document.querySelector('.futsal-head')),
+      randomBottom: Math.round(random.getBoundingClientRect().bottom),
+      quartersTop: Math.round(document.querySelector('.match-row-quarters').getBoundingClientRect().top),
+    }
+  })
+  check('풋살: 랜덤·이미지 버튼이 상단 1줄(상대팀 자리)에 있음', bar.inStrip && bar.inFirstRow, JSON.stringify(bar))
+  check('풋살: 아래 따로 있던 \'풋살 3팀\' 줄 제거', !bar.head)
+  check('풋살: 버튼이 쿼터 줄보다 위', bar.randomBottom <= bar.quartersTop + 1, JSON.stringify(bar))
+
+  // 2) 18명 랜덤 배정 → 6/6/6, 크랙·올드 편차 ≤1
+  await page.locator('[data-testid="futsal-random"]').click()
+  await page.waitForFunction(() => document.querySelectorAll('[data-futsal-zone] .token').length === 18, null, { timeout: 10000 }).catch(() => {})
+  await sleep(400)
+  const teamNames = await page.$$eval('[data-futsal-zone]', (els) =>
+    els.map((e) => ({
+      team: e.getAttribute('data-futsal-zone'),
+      names: [...e.querySelectorAll('.token .token-name')].map((n) => n.textContent.trim()),
+    })))
+  check('18명 → A/B/C 6/6/6',
+    JSON.stringify(teamNames.map((t) => t.names.length)) === '[6,6,6]',
+    JSON.stringify(teamNames.map((t) => t.names.length)))
+  const countIn = (names, list) => names.filter((n) => list.includes(n)).length
+  const crackCounts = teamNames.map((t) => countIn(t.names, CRACK))
+  const oldCounts = teamNames.map((t) => countIn(t.names, OLD))
+  const spreadOf = (a) => Math.max(...a) - Math.min(...a)
+  check('크랙 4명이 한 팀에 몰리지 않음 (팀별 편차 ≤1)', spreadOf(crackCounts) <= 1, JSON.stringify(crackCounts))
+  check('올드 5명이 한 팀에 몰리지 않음 (팀별 편차 ≤1)', spreadOf(oldCounts) <= 1, JSON.stringify(oldCounts))
+  const mid = await page.evaluate(() => document.querySelector('[data-testid="futsal-summary"]')?.textContent.replace(/\s+/g, ' ').trim())
+  check('상단 요약에 참석·팀 인원', /참석 18/.test(mid || '') && /A 6/.test(mid || ''), String(mid))
+
+  // 3) 3팀 영역은 스크롤 없이 고정, 팀당 6명이 잘리지 않음
+  const geom = await page.evaluate(() => {
+    const f = document.querySelector('.futsal')
+    const strip = document.querySelector('.match-strip')
+    const cards = [...document.querySelectorAll('[data-futsal-zone]')]
+    const clipped = []
+    for (const card of cards) {
+      const c = card.getBoundingClientRect()
+      for (const tok of card.querySelectorAll('.token')) {
+        const r = tok.getBoundingClientRect()
+        if (r.left < c.left - 1 || r.right > c.right + 1 || r.top < c.top - 1 || r.bottom > c.bottom + 1) {
+          clipped.push(tok.textContent.trim())
+        }
+      }
+    }
+    return {
+      futsalScroll: f.scrollHeight - f.clientHeight,
+      stripBottom: Math.round(strip.getBoundingClientRect().bottom),
+      cardsTop: Math.round(cards[0].getBoundingClientRect().top),
+      cardBottoms: cards.map((c) => Math.round(c.getBoundingClientRect().bottom)),
+      gridOverflow: cards.map((c) => {
+        const g = c.querySelector('.futsal-token-grid')
+        return g.scrollHeight - g.clientHeight
+      }),
+      clipped,
+      vh: window.innerHeight,
+    }
+  })
+  check('3팀 영역 자체 스크롤 없음 (1440x900)', geom.futsalScroll <= 1, JSON.stringify(geom))
+  check('팀 칸마다 스크롤 없음', geom.gridOverflow.every((n) => n <= 1), JSON.stringify(geom.gridOverflow))
+  check('팀당 6명이 카드 안에 잘리지 않고 다 보임', geom.clipped.length === 0, geom.clipped.join(','))
+  check('3팀 영역이 상단 줄 아래에 붙어 있음', geom.cardsTop >= geom.stripBottom - 1, JSON.stringify(geom))
+
+  // 4) 6쿼터 캐러셀·기록은 참석/불참 아래(같은 명단 패널 안)
+  const records = await page.evaluate(() => {
+    const rec = document.querySelector('[data-testid="futsal-records"]')
+    const bench = document.querySelector('.bench')
+    const absent = document.querySelector('[data-zone="absent"]')
+    if (!rec) return null
+    const after = (a, b) => Boolean(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING))
+    return {
+      inBench: Boolean(bench && bench.contains(rec)),
+      afterAbsent: after(absent, rec),
+      hasRounds: Boolean(rec.querySelector('.futsal-rounds')),
+      hasPanel: Boolean(rec.querySelector('.futsal-panel')),
+      hasStandings: Boolean(rec.querySelector('[data-testid="futsal-standings"]')),
+      inPitch: Boolean(document.querySelector('.pitch-area')?.contains(rec)),
+    }
+  })
+  check('6쿼터 캐러셀·기록이 참석/불참 아래에 있음', Boolean(records && records.inBench && records.afterAbsent && !records.inPitch), JSON.stringify(records))
+  check('캐러셀·대진·전적 모두 그 자리에', Boolean(records?.hasRounds && records?.hasPanel && records?.hasStandings), JSON.stringify(records))
+
+  // 5) 팀별 말 색 (A/B/C 연한 색, 참석 기본 파랑과 다름)
+  const colors = await page.evaluate(() => {
+    const bg = (el) => (el ? getComputedStyle(el).backgroundImage : '')
+    const teamTok = (t) => document.querySelector(`[data-futsal-zone="${t}"] .token`)
+    return {
+      bench: bg(document.querySelector('[data-zone="attending"] .token')),
+      a: bg(teamTok('A')),
+      b: bg(teamTok('B')),
+      c: bg(teamTok('C')),
+      classes: ['A', 'B', 'C'].map((t) => teamTok(t)?.className || ''),
+    }
+  })
+  check('A·B·C 말 색이 서로 다름', colors.a !== colors.b && colors.b !== colors.c && colors.a !== colors.c,
+    JSON.stringify([colors.a.slice(0, 40), colors.b.slice(0, 40), colors.c.slice(0, 40)]))
+  check('팀 말 색이 참석 기본(파랑)과 다름', colors.a !== colors.bench && Boolean(colors.bench))
+  check('팀 말에 팀 클래스가 붙음',
+    colors.classes[0].includes('futsal-token-A') && colors.classes[1].includes('futsal-token-B') && colors.classes[2].includes('futsal-token-C'),
+    colors.classes.join(' | '))
+
+  // 팀 → 참석으로 내리면 기본 파랑으로 돌아온다
+  const aId = await page.$$eval('[data-futsal-zone="A"] .token', (els) => els[0].getAttribute('data-player-id'))
+  await dragTo(page, `[data-futsal-zone="A"] [data-player-id="${aId}"]`, await zoneCenter(page, 'attending'))
+  const back = await page.evaluate((id) => {
+    const el = document.querySelector(`[data-zone="attending"] [data-player-id="${id}"]`)
+    return el ? { bg: getComputedStyle(el).backgroundImage, cls: el.className } : null
+  }, aId)
+  check('팀에서 참석으로 빼면 기본 파랑으로 복귀',
+    Boolean(back && back.bg === colors.bench && !/futsal-token/.test(back.cls)), JSON.stringify(back)?.slice(0, 120))
+  check('팀에서 빠지면 팀 칸에서도 사라짐',
+    !(await exists(page, `[data-futsal-zone] [data-player-id="${aId}"]`)))
+
+  // 6) 1Q 로 돌아가면 상대팀 입력 복귀
+  await page.locator('.quarter-chip').first().click()
+  await sleep(300)
+  check('1Q 로 돌아가면 vs·상대팀 입력 다시 보임', (await exists(page, '.match-opp')) && (await exists(page, '.match-vs')))
+  check('풋살 레이아웃: 페이지 에러 없음', state.pageErrors.length === 0, state.pageErrors.join(' | '))
+  await context.close()
+
+  // 7) 모바일 390: 3팀 고정 · 참석/불참 → 6쿼터/기록 순서
+  console.log('\n-- 풋살 레이아웃 모바일 (390x844) --')
+  const mobile = await makePage(browser, { viewport: { width: 390, height: 844 }, seed: nsalSeed(), hasTouch: true })
+  await mobile.page.locator('[data-testid="futsal-mode"]').click()
+  await mobile.page.waitForSelector('[data-testid="futsal-board"]')
+  await mobile.page.locator('[data-testid="futsal-random"]').click()
+  await mobile.page.waitForFunction(() => document.querySelectorAll('[data-futsal-zone] .token').length === 18, null, { timeout: 10000 }).catch(() => {})
+  await sleep(400)
+  const m = await mobile.page.evaluate(() => {
+    const f = document.querySelector('.futsal')
+    const cards = [...document.querySelectorAll('[data-futsal-zone]')]
+    const bench = document.querySelector('.bench')
+    const rec = document.querySelector('[data-testid="futsal-records"]')
+    const absent = document.querySelector('[data-zone="absent"]')
+    const clipped = []
+    for (const card of cards) {
+      const c = card.getBoundingClientRect()
+      for (const tok of card.querySelectorAll('.token')) {
+        const r = tok.getBoundingClientRect()
+        if (r.left < c.left - 1 || r.right > c.right + 1 || r.top < c.top - 1 || r.bottom > c.bottom + 1) clipped.push(tok.textContent.trim())
+      }
+    }
+    return {
+      futsalScroll: f.scrollHeight - f.clientHeight,
+      cards: cards.map((c) => Math.round(c.getBoundingClientRect().bottom)),
+      benchTop: Math.round(bench.getBoundingClientRect().top),
+      clipped,
+      counts: cards.map((c) => c.querySelectorAll('.token').length),
+      overflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
+      afterAbsent: Boolean(absent && rec && (absent.compareDocumentPosition(rec) & Node.DOCUMENT_POSITION_FOLLOWING)),
+      randInStrip: Boolean(document.querySelector('.match-strip')?.contains(document.querySelector('[data-testid="futsal-random"]'))),
+    }
+  })
+  check('모바일: 18명 6/6/6', JSON.stringify(m.counts) === '[6,6,6]', JSON.stringify(m.counts))
+  check('모바일: 3팀 영역 스크롤 없음', m.futsalScroll <= 1, JSON.stringify(m))
+  check('모바일: 팀당 6명이 잘리지 않음', m.clipped.length === 0, m.clipped.join(','))
+  check('모바일: 3팀 영역이 참석/불참 위 (고정)', m.cards.every((b) => b <= m.benchTop + 1), JSON.stringify(m))
+  check('모바일: 가로 넘침 없음', !m.overflowX)
+  check('모바일: 6쿼터·기록은 참석/불참 아래', m.afterAbsent)
+  check('모바일: 랜덤 버튼은 상단 줄에', m.randInStrip)
+  check('모바일: 페이지 에러 없음', mobile.state.pageErrors.length === 0, mobile.state.pageErrors.join(' | '))
+  await mobile.context.close()
+}
+
 // ONLY=import 처럼 한 묶음만 돌려 디버깅할 수 있다 (배포 전에는 비워두고 전부 실행)
 const ONLY = process.env.ONLY || ''
 const run = (name) => !ONLY || ONLY === name
@@ -2901,6 +3104,7 @@ try {
   if (run('gk')) await featureGkBenchDrop(browser)
   if (run('pairall')) await featurePairAllQuarters(browser)
   if (run('futsal')) await futsalTests(browser)
+  if (run('futsallayout')) await futsalLayoutTests(browser)
   if (run('import')) await rosterImportTests(browser, {
     check,
     makePage,

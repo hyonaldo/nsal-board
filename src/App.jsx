@@ -35,7 +35,7 @@ import {
   todayKey,
 } from './record'
 import Bench from './Bench'
-import FutsalBoard from './FutsalBoard'
+import { FutsalRecords, FutsalTeams } from './FutsalBoard'
 import MatchStrip from './MatchStrip'
 import Pitch from './Pitch'
 import RecordPanel from './RecordPanel'
@@ -556,13 +556,20 @@ export default function App() {
   )
 
   // 참석 인원을 A/B/C 에 고르게 랜덤 배정 (9명→3/3/3, 10명→4/3/3)
+  // 크랙(동균·준석·성민·승우·윤제·유진)·올드(효균·무영·정욱·성구·영호·용호)가
+  // 한 팀에 몰리지 않도록 말 이름으로 판별해 다시 나눈다. 매번 셔플해서 랜덤성은 그대로 둔다.
   const assignFutsalTeams = useCallback(() => {
-    const ids = playersRef.current.filter((p) => p.group === GROUP.ATTENDING).map((p) => p.id)
-    if (!ids.length) {
+    const attending = playersRef.current.filter((p) => p.group === GROUP.ATTENDING)
+    if (!attending.length) {
       showToast('참석 선수가 없습니다')
       return
     }
-    const teams = randomTeams(ids)
+    const nameById = new Map(attending.map((p) => [p.id, p.name]))
+    const teams = randomTeams(
+      attending.map((p) => p.id),
+      Math.random,
+      (id) => nameById.get(id) || '',
+    )
     commitFutsal((f) => ({ ...f, teams }))
     showToast(
       `🎲 랜덤 배정 · A ${teams.A.length} · B ${teams.B.length} · C ${teams.C.length}`,
@@ -1720,7 +1727,7 @@ export default function App() {
   })()
 
   return (
-    <div className="app">
+    <div className={`app ${viewMode === 'futsal' ? 'is-futsal' : ''}`}>
       <header className="topbar">
         <div className="brand">
           <img
@@ -1891,23 +1898,24 @@ export default function App() {
           onOpponent={changeOpponent}
           mode={viewMode}
           onMode={setViewMode}
+          onRandomTeams={assignFutsalTeams}
+          onShareFutsal={() => { setShareMode('futsal'); setShareOpen(true) }}
+          futsalCounts={{
+            attending: totals.attending,
+            A: futsal.teams.A.length,
+            B: futsal.teams.B.length,
+            C: futsal.teams.C.length,
+          }}
         />
         {viewMode === 'futsal' ? (
-          <FutsalBoard
+          <FutsalTeams
             roster={roster}
             players={players}
             futsal={futsal}
-            round={futsalRound}
-            onRound={setFutsalRound}
-            onRandomTeams={assignFutsalTeams}
-            onScore={changeFutsalScore}
-            onStat={changeFutsalStat}
-            onPairing={changeFutsalPairing}
             onPointerDown={startDrag}
             drag={drag}
             hoverZone={hoverZone}
             landedId={landedId}
-            onOpenShare={() => { setShareMode('futsal'); setShareOpen(true) }}
           />
         ) : (
         <Pitch
@@ -1952,6 +1960,19 @@ export default function App() {
             onOpponentScore={changeOpponentScore}
             onPlayCycle={cyclePlay}
             onOpenStats={() => setStatsOpen(true)}
+          />
+        )}
+        {/* 풋살 기록도 11:11 의 '참석자별 기록'과 같은 자리 — 참석/불참 아래.
+            모바일에서는 3팀(고정) → 참석/불참 → 6쿼터 캐러셀·기록 순서가 된다. */}
+        {viewMode === 'futsal' && (
+          <FutsalRecords
+            players={players}
+            futsal={futsal}
+            round={futsalRound}
+            onRound={setFutsalRound}
+            onScore={changeFutsalScore}
+            onStat={changeFutsalStat}
+            onPairing={changeFutsalPairing}
           />
         )}
       </Bench>

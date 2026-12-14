@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import Token from './Token'
-import { GROUP } from './board.js'
 import {
   FUTSAL_ROUNDS,
   FUTSAL_TEAMS,
@@ -10,11 +9,70 @@ import {
   roundScore,
   standings,
   teamOf,
-  teamPlays,
 } from './futsal.js'
 
 // 풋살 모드 화면 — 11:11 작전판 대신 A/B/C 3팀 배정과 6쿼터 대진·스코어·골/어시를 본다.
 // 작전판(배치)은 쓰지 않지만, 1~4Q 11:11 기록은 그대로 남아 있다가 [1Q]를 누르면 돌아간다.
+//
+// 화면 나눔 (2026-12-14 사용자 지시)
+//  · FutsalTeams   : A/B/C 3팀 영역만. 상단 바·날짜 줄과 함께 **스크롤 없이 고정**된다.
+//  · FutsalRecords : 6쿼터 캐러셀 + 대진 스코어 + 골/어시 + A·B·C 전적.
+//                    참석/불참 명단과 같은 자리(명단 패널 children)에 들어가서
+//                    모바일에서는 '3팀 → 참석/불참 → 6쿼터·기록' 순서가 된다(11:11 모드와 같은 흐름).
+
+export function FutsalTeams({ roster, players, futsal, onPointerDown, drag, hoverZone, landedId }) {
+  const data = futsal || emptyFutsal()
+  const nameOf = useMemo(() => new Map(roster.map((r) => [r.id, r.name])), [roster])
+  const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players])
+  const boardMode = Boolean(drag?.moved)
+
+  const teamPlayers = (team) =>
+    (data.teams[team] || [])
+      .map((id) => byId.get(id))
+      .filter(Boolean)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ko-KR'))
+
+  return (
+    <div className="futsal" data-testid="futsal-board">
+      <div className="futsal-teams">
+        {FUTSAL_TEAMS.map((team) => (
+          <section
+            key={team}
+            className={`futsal-team futsal-team-${team} ${drag?.moved && hoverZone === `futsal-${team}` ? 'drop-hover' : ''}`}
+            data-futsal-zone={team}
+            data-zone={`futsal-${team}`}
+            aria-label={`${FUTSAL_TEAM_LABEL[team]} 명단`}
+          >
+            <header className="futsal-team-head">
+              <span className={`futsal-team-badge futsal-badge-${team}`}>{team}</span>
+              <span className="futsal-team-name">{FUTSAL_TEAM_LABEL[team]}</span>
+              <em className="futsal-team-count">{data.teams[team].length}</em>
+            </header>
+            <div className="futsal-token-grid">
+              {teamPlayers(team).map((player) => (
+                <Token
+                  key={player.id}
+                  player={player}
+                  source="futsal"
+                  className={`futsal-token futsal-token-${team}`}
+                  onPointerDown={onPointerDown}
+                  landed={landedId === player.id}
+                  ghost={drag?.id === player.id && drag?.moved}
+                />
+              ))}
+              {!data.teams[team].length && <span className="futsal-empty">여기로 끌어다 놓기</span>}
+            </div>
+          </section>
+        ))}
+      </div>
+      {boardMode && drag?.id && (
+        <span className="futsal-drag-hint">
+          {nameOf.get(drag.id) || ''} · 팀 칸에 놓으면 그 팀으로 이동
+        </span>
+      )}
+    </div>
+  )
+}
 
 function ScoreBox({ team, score, onScore }) {
   return (
@@ -47,98 +105,19 @@ function ScoreBox({ team, score, onScore }) {
   )
 }
 
-export default function FutsalBoard({
-  roster,
-  players,
-  futsal,
-  round,
-  onRound,
-  onRandomTeams,
-  onScore,
-  onStat,
-  onPairing,
-  onPointerDown,
-  drag,
-  hoverZone,
-  landedId,
-  onOpenShare,
-}) {
+export function FutsalRecords({ players, futsal, round, onRound, onScore, onStat, onPairing }) {
   const data = futsal || emptyFutsal()
   const currentRound = data.rounds[round] || data.rounds[0]
-  const nameOf = useMemo(() => new Map(roster.map((r) => [r.id, r.name])), [roster])
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players])
   const totals = useMemo(() => standings(data), [data])
   const ranking = useMemo(() => rankedTeams(data), [data])
-  const attendingCount = players.filter((p) => p.group === GROUP.ATTENDING).length
-
-  const teamPlayers = (team) =>
-    (data.teams[team] || [])
-      .map((id) => byId.get(id))
-      .filter(Boolean)
-      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ko-KR'))
 
   const roundPlayers = [...(data.teams[currentRound.home] || []), ...(data.teams[currentRound.away] || [])]
     .map((id) => byId.get(id))
     .filter(Boolean)
 
-  const boardMode = Boolean(drag?.moved)
-
   return (
-    <div className="futsal" data-testid="futsal-board">
-      <div className="futsal-head">
-        <div className="futsal-title">
-          <h2>풋살 3팀</h2>
-          <span className="futsal-sub">
-            참석 {attendingCount}명 · A {data.teams.A.length} · B {data.teams.B.length} · C {data.teams.C.length}
-          </span>
-        </div>
-        <div className="futsal-head-actions">
-          <button
-            type="button"
-            className="action-btn futsal-random"
-            onClick={onRandomTeams}
-            data-testid="futsal-random"
-            title="참석 인원을 A/B/C 세 팀에 고르게 랜덤 배정"
-          >
-            🎲 랜덤 3팀 배정
-          </button>
-          <button type="button" className="action-btn" onClick={onOpenShare} data-testid="futsal-share">
-            ⤓ 풋살 이미지
-          </button>
-        </div>
-      </div>
-
-      <div className="futsal-teams">
-        {FUTSAL_TEAMS.map((team) => (
-          <section
-            key={team}
-            className={`futsal-team futsal-team-${team} ${drag?.moved && hoverZone === `futsal-${team}` ? 'drop-hover' : ''}`}
-            data-futsal-zone={team}
-            data-zone={`futsal-${team}`}
-            aria-label={`${FUTSAL_TEAM_LABEL[team]} 명단`}
-          >
-            <header className="futsal-team-head">
-              <span className={`futsal-team-badge futsal-badge-${team}`}>{team}</span>
-              <span className="futsal-team-name">{FUTSAL_TEAM_LABEL[team]}</span>
-              <em className="futsal-team-count">{data.teams[team].length}</em>
-            </header>
-            <div className="futsal-token-grid">
-              {teamPlayers(team).map((player) => (
-                <Token
-                  key={player.id}
-                  player={player}
-                  source="futsal"
-                  onPointerDown={onPointerDown}
-                  landed={landedId === player.id}
-                  ghost={drag?.id === player.id && drag?.moved}
-                />
-              ))}
-              {!data.teams[team].length && <span className="futsal-empty">여기로 끌어다 놓기</span>}
-            </div>
-          </section>
-        ))}
-      </div>
-
+    <div className="futsal-records" data-testid="futsal-records">
       <div className="futsal-rounds" role="tablist" aria-label="풋살 쿼터">
         {Array.from({ length: FUTSAL_ROUNDS }, (_, i) => {
           const r = data.rounds[i]
@@ -293,12 +272,6 @@ export default function FutsalBoard({
           점수가 0:0 인 쿼터는 경기 수에 넣지 않습니다. 골·어시 기록이 있으면 0:0 무승부로 집계됩니다.
         </p>
       </div>
-
-      {boardMode && drag?.id && (
-        <span className="futsal-drag-hint">
-          {nameOf.get(drag.id) || ''} · 팀 칸에 놓으면 그 팀으로 이동
-        </span>
-      )}
     </div>
   )
 }

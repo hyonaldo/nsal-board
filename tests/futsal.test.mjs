@@ -2,6 +2,8 @@
 //   node tests/futsal.test.mjs
 
 import {
+  FUTSAL_CRACK_NAMES,
+  FUTSAL_OLD_NAMES,
   FUTSAL_ROUNDS,
   emptyFutsal,
   futsalHasData,
@@ -12,6 +14,7 @@ import {
   rankedTeams,
   roundScore,
   setRoundPairing,
+  specialGroupOf,
   standings,
   teamOf,
   withTeam,
@@ -194,6 +197,59 @@ check('풋살 어시도 더해진다', byName('현준').a === 2, JSON.stringify(
 const csv = seasonCsv('2026', season, roster)
 check('CSV 머리글은 그대로', csv.split('\r\n')[1] === '이름,용병,출석,출전(Q),골,어시,평균 도착순서,1등 도착')
 check('CSV 에 풋살 골 반영', csv.includes('효균,,1,0,3,0,1.0,1'), csv.split('\r\n')[2])
+
+
+console.log('\n== 랜덤 3팀 배정: 크랙·올드 분산 ==')
+// 2026-12-14 IMG_5257 명단(참석 18명) 그대로 — 크랙 4명(성민·윤제·유진·동균), 올드 5명(정욱·무영·효균·영호·성구)
+const NSAL18 = ['완기', '정욱', '성민', '무영', '건욱', '효균', '동영', '정우', '윤제',
+  '영호', '준영', '종혁', '유진', '현준', '도익', '성구', '동원', '동균']
+check('크랙·올드 목록은 지시대로 6명씩', FUTSAL_CRACK_NAMES.length === 6 && FUTSAL_OLD_NAMES.length === 6)
+check('두 글자 이름으로 판별 (성 붙은 이름도)', specialGroupOf('박효균') === 'old' && specialGroupOf('고준석') === 'crack')
+check('크랙 6명 전부 crack', ['동균', '준석', '성민', '승우', '윤제', '유진'].every((n) => specialGroupOf(n) === 'crack'))
+check('올드 6명 전부 old', ['효균', '무영', '정욱', '성구', '영호', '용호'].every((n) => specialGroupOf(n) === 'old'))
+check('해당 없는 이름은 null', specialGroupOf('현준') === null && specialGroupOf('') === null)
+
+const spread = (list) => Math.max(...list) - Math.min(...list)
+const groupCounts = (teams, key, nameOf) =>
+  ['A', 'B', 'C'].map((t) => teams[t].filter((id) => specialGroupOf(nameOf(id)) === key).length)
+
+const names18 = new Map(NSAL18.map((n, i) => [`n${i}`, n]))
+const ids18 = [...names18.keys()]
+const byId18 = (id) => names18.get(id) || ''
+let allBalanced = true
+let allGroupsEven = true
+let sawDifferent = false
+let prev = JSON.stringify(randomTeams(ids18, Math.random, byId18))
+for (let i = 0; i < 300; i += 1) {
+  const teams = randomTeams(ids18, Math.random, byId18)
+  const sizes = ['A', 'B', 'C'].map((t) => teams[t].length)
+  if (sizes.join(',') !== '6,6,6') allBalanced = false
+  if (spread(groupCounts(teams, 'crack', byId18)) > 1) allGroupsEven = false
+  if (spread(groupCounts(teams, 'old', byId18)) > 1) allGroupsEven = false
+  const all = ['A', 'B', 'C'].flatMap((t) => teams[t])
+  if (new Set(all).size !== 18) allBalanced = false
+  const cur = JSON.stringify(teams)
+  if (cur !== prev) sawDifferent = true
+  prev = cur
+}
+check('18명 → 항상 6/6/6 (중복·누락 없음)', allBalanced)
+check('크랙·올드 팀별 인원 편차 최대 1명 (300회)', allGroupsEven)
+check('매번 셔플되어 결과가 달라진다', sawDifferent)
+
+const nineNames = new Map(['동균', '준석', '성민', '승우', '효균', '무영', '정욱', '성구', '영호'].map((n, i) => [`s${i}`, n]))
+const nineIds = [...nineNames.keys()]
+const t9g = randomTeams(nineIds, Math.random, (id) => nineNames.get(id))
+check('9명(크랙 4·올드 5) → 3/3/3', ['A', 'B', 'C'].map((t) => t9g[t].length).join(',') === '3,3,3',
+  JSON.stringify(t9g))
+check('9명: 크랙 4명이 한 팀에 몰리지 않음 (2/1/1)', spread(groupCounts(t9g, 'crack', (id) => nineNames.get(id))) <= 1,
+  JSON.stringify(groupCounts(t9g, 'crack', (id) => nineNames.get(id))))
+check('9명: 올드 5명도 편차 1명 이내 (2/2/1)', spread(groupCounts(t9g, 'old', (id) => nineNames.get(id))) <= 1,
+  JSON.stringify(groupCounts(t9g, 'old', (id) => nineNames.get(id))))
+
+const tenNames = new Map([...NSAL18.slice(0, 9), '준석'].map((n, i) => [`t${i}`, n]))
+const t10g = randomTeams([...tenNames.keys()], Math.random, (id) => tenNames.get(id))
+check('10명 → 4/3/3 유지', ['A', 'B', 'C'].map((t) => t10g[t].length).sort().join(',') === '3,3,4',
+  JSON.stringify(t10g))
 
 console.log(`\n결과: ${passed} 통과, ${failed} 실패`)
 if (failures.length) console.log(`실패 항목:\n- ${failures.join('\n- ')}`)

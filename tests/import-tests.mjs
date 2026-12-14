@@ -9,6 +9,9 @@ export const NEW_CAPTURE_IMAGE =
 // 2026-12-14 NSAL 밴드 '일정' 캡처 (참석 9/18 · 불참 1) — 투표 화면과 형식이 다르다
 export const NSAL_SCHEDULE_IMAGE = new URL('./fixtures/nsal-schedule-sample.jpg', import.meta.url).pathname
 
+// 2026-12-14 NSAL 밴드 '일정' 캡처 IMG_5257 (참석 18/18 · 불참 1) — '참석 대기 0' 줄과括号 이름 포함
+export const NSAL_SCHEDULE_5257_IMAGE = new URL('./fixtures/nsal-schedule-5257.jpg', import.meta.url).pathname
+
 export const VOTE_TEXT = `참 3 >
 박가선수, 나선수, 불참나
 불 2 >
@@ -239,6 +242,59 @@ export async function rosterImportTests(browser, ctx) {
     check('일정 캡처: 새 회원을 만들지 않음', !/새 회원/.test(toastSched) && /이름 보정 1/.test(toastSched), toastSched)
     check('일정 캡처: 페이지 에러 없음', sched.state.pageErrors.length === 0, sched.state.pageErrors.join(' | '))
     await sched.context.close()
+  }
+
+  // ---- NSAL 밴드 일정 캡처(IMG_5257) 실제 OCR — 참석 18 · 불참 1 ----
+  // '참석 대기  0 >' 줄이 이름('대기'/'동균대기')으로 새어 들어가면 안 되고,
+  // '장영호(일규)'·'장도익(91)' 같은 괄호 이름은 두 글자 말(영호·도익)로 맞춰야 한다.
+  if (fs.existsSync(NSAL_SCHEDULE_5257_IMAGE)) {
+    console.log('\n-- NSAL 일정 캡처 OCR (IMG_5257 · 참석 18 / 불참 1) --')
+    const ATT18 = ['완기', '정욱', '성민', '무영', '건욱', '효균', '동영', '정우', '윤제',
+      '영호', '준영', '종혁', '유진', '현준', '도익', '성구', '동원', '동균']
+    const seed5257 = [
+      ...['현준', '승우', '효균', '윤제', '무영', '건욱', '동균', '성구', '동원'].map((name, i) => ({
+        id: `s${i}`,
+        name,
+        group: 'attending',
+        guest: false,
+        pos: null,
+      })),
+      { id: 'sabs', name: '종혁', group: 'absent', guest: false, pos: null },
+    ]
+    const page5257 = await makePage(browser, { viewport: { width: 1280, height: 900 }, seed: seed5257 })
+    const started5257 = Date.now()
+    await page5257.page.locator('[data-testid="import-open"]').click()
+    await page5257.page.locator('[data-testid="import-file"]').setInputFiles(NSAL_SCHEDULE_5257_IMAGE)
+    await page5257.page.waitForSelector('.import-progress', { timeout: 20000 }).catch(() => {})
+    await page5257.page
+      .waitForFunction('!document.querySelector(".import-modal")', null, { timeout: 240000 })
+      .catch(() => {})
+    const seconds5257 = ((Date.now() - started5257) / 1000).toFixed(1)
+    const toast5257 = await toastText(page5257.page)
+    check(`IMG_5257 OCR → 참석 18 · 불참 1 (${seconds5257}s)`,
+      toast5257.includes('참석 18') && toast5257.includes('불참 1'), toast5257)
+    const namesOf = async (zone) =>
+      page5257.page.$$eval(`[data-zone="${zone}"] .token .token-name`, (els) =>
+        els.map((e) => e.textContent.trim()).sort())
+    const att5257 = await namesOf('attending')
+    const abs5257 = await namesOf('absent')
+    const missing = ATT18.filter((n) => !att5257.includes(n))
+    check('IMG_5257: 참석 18명이 모두 참석으로', missing.length === 0, `빠짐=${missing.join(',')} / ${att5257.join(',')}`)
+    check('IMG_5257: 불참 1명(시경)', abs5257.join(',') === '시경', abs5257.join(','))
+    check('IMG_5257: 참석 대기 줄이 이름으로 새지 않음',
+      !att5257.concat(abs5257).some((n) => /대기|참석|인원|제한/.test(n)),
+      att5257.join(','))
+    check('IMG_5257: 괄호 이름이 두 글자로 (영호·도익)', att5257.includes('영호') && att5257.includes('도익'))
+    check('IMG_5257: 새 회원 10명(완기·정욱·성민·동영·정우·영호·준영·유진·도익·시경)',
+      /새 회원 10/.test(toast5257), toast5257)
+    // 투표에 없는 기존 참석자(승우)는 앱 규칙대로 그대로 둔다 → 참석 19명
+    check('IMG_5257: 투표에 없는 기존 참석자(승우)는 그대로', att5257.includes('승우'), att5257.join(','))
+    check('IMG_5257: 페이지 에러 없음', page5257.state.pageErrors.length === 0, page5257.state.pageErrors.join(' | '))
+    await page5257.page.getByRole('button', { name: '되돌리기' }).click()
+    await sleep(500)
+    const backNames = await namesOf('attending')
+    check('IMG_5257: 되돌리기로 원복', !backNames.includes('도익') && backNames.includes('승우'), backNames.join(','))
+    await page5257.context.close()
   }
 
   // ---- 모바일: 상단 바에 두 버튼이 함께 보이고, 시트에서 반영 ----

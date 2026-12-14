@@ -1298,6 +1298,12 @@ body,
 }
 
 /* ---------------- 태블릿 / 좁은 화면 ---------------- */
+/* 풋살 모드: 왼쪽 명단 열에 6쿼터 캐러셀·기록이 함께 들어가므로 조금 넓힌다 */
+@media (min-width: 861px) {
+  .app.is-futsal {
+    grid-template-columns: 384px minmax(0, 1fr);
+  }
+}
 @media (max-width: 1024px) and (min-width: 861px) {
   .app {
     grid-template-columns: 296px minmax(0, 1fr);
@@ -1743,6 +1749,31 @@ body,
   min-width: 0;
 }
 .match-row-quarters { gap: 8px; }
+
+/* 풋살 화면: 자체전이라 `vs 상대팀` 대신 랜덤 배정·이미지 버튼이 그 자리에 온다 */
+.match-strip.is-futsal {
+  width: 100%;
+}
+.match-futsal-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.match-futsal-bar .action-btn {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  font-size: 11.5px;
+}
+.match-futsal-summary {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .match-date,
 .match-opp {
   background: rgba(255, 255, 255, 0.06);
@@ -2157,6 +2188,10 @@ body,
   .match-total { display: inline-flex; align-items: baseline; gap: 2px; font-size: 10.5px; }
   .match-total strong { font-size: 12.5px; }
   .pitch-area { justify-content: flex-start; }
+  /* 풋살: 날짜 + 랜덤/이미지 버튼이 한 줄에 들어가고, 팀 요약은 숨긴다 */
+  .match-futsal-bar { gap: 4px; }
+  .match-futsal-bar .action-btn { padding: 5px 7px; font-size: 11px; }
+  .match-futsal-summary { display: none; }
   .pitch-area .pitch-frame {
     width: min(100%, calc((100cqh - 72px) * 680 / 540));
   }
@@ -2188,61 +2223,36 @@ body,
   color: #04211d;
 }
 
-.futsal {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 2px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.futsal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  flex: 0 0 auto;
-}
-.futsal-title {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.futsal-title h2 {
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-.futsal-sub {
-  font-size: 11.5px;
-  color: var(--muted);
-}
-.futsal-head-actions {
-  display: flex;
-  gap: 6px;
-}
 .futsal-random {
   background: linear-gradient(180deg, rgba(20, 184, 166, 0.28), rgba(15, 118, 110, 0.35));
   border-color: rgba(127, 230, 211, 0.45);
   color: #d7fff8;
 }
 
+/* 풋살 화면: 3팀 영역은 작전판처럼 **스크롤 없이 고정**되고 남는 높이를 그대로 채운다.
+   (6쿼터 캐러셀·기록은 참석/불참 명단 아래로 내려가 명단 패널에서 스크롤된다) */
+.futsal {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px;
+  overflow: hidden;
+}
+
 .futsal-teams {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 .futsal-team {
   display: flex;
   flex-direction: column;
-  min-height: 132px;
+  min-height: 0;
   border-radius: 14px;
   border: 1px solid var(--line);
   background: var(--panel);
@@ -2291,12 +2301,34 @@ body,
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
-  gap: 6px;
-  padding: 9px;
-  min-height: 66px;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
 }
+/* 말 크기는 3팀 영역의 실제 크기에 맞춘다 — 팀당 6명(18명)도 넘침·스크롤 없이 들어간다 */
 .futsal-token-grid .token {
-  --token-size: clamp(38px, 3.8vmin, 46px);
+  --token-size: clamp(40px, min(12cqw, 13cqh), 96px);
+}
+
+/* 팀별 연한 색 — 참석 명단(기본 파랑)과 구분되고, 팀을 옮기면 그 팀 색으로 바뀐다.
+   용병은 어디서나 주황색 그대로 둔다. */
+.futsal-token-grid .token.futsal-token-A:not(.token-guest) {
+  background: radial-gradient(circle at 32% 28%, #dbeafe, #93c5fd 76%);
+  color: #0b2a55;
+  border-color: rgba(239, 246, 255, 0.95);
+}
+.futsal-token-grid .token.futsal-token-B:not(.token-guest) {
+  background: radial-gradient(circle at 32% 28%, #fef3c7, #fcd34d 76%);
+  color: #3c2604;
+  border-color: rgba(255, 251, 235, 0.95);
+}
+.futsal-token-grid .token.futsal-token-C:not(.token-guest) {
+  background: radial-gradient(circle at 32% 28%, #ccfbf1, #5eead4 76%);
+  color: #04332c;
+  border-color: rgba(240, 253, 250, 0.95);
 }
 .futsal-empty {
   font-size: 11px;
@@ -2531,14 +2563,124 @@ body,
   flex: 0 0 auto;
   font-size: 11px;
   color: #7fe6d3;
+  text-align: center;
+}
+
+/* ---------------- 풋살 기록 (참석/불참 아래) ---------------- */
+.futsal-records {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.futsal-records .futsal-rounds {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  overflow: visible;
+  padding-bottom: 0;
+}
+.futsal-records .futsal-round-chip {
+  padding: 4px 2px;
+  align-items: center;
+  min-width: 0;
+}
+.futsal-records .futsal-round-chip .futsal-round-name {
+  font-size: 10px;
+}
+.futsal-records .futsal-round-chip strong {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.futsal-records .futsal-panel {
+  padding: 8px 9px;
+  gap: 6px;
+}
+.futsal-records .futsal-panel-head h3 {
+  font-size: 12px;
+}
+.futsal-records .futsal-pairing select {
+  padding: 2px 4px;
+  font-size: 11px;
+}
+.futsal-records .futsal-scoreboard {
+  gap: 6px;
+}
+.futsal-records .futsal-score {
+  gap: 5px;
+  padding: 4px 7px;
+}
+.futsal-records .futsal-score-team {
+  font-size: 11px;
+}
+.futsal-records .futsal-score-num {
+  min-width: 20px;
+  font-size: 17px;
+}
+.futsal-records .futsal-score-controls {
+  gap: 3px;
+}
+.futsal-records .futsal-stats {
+  max-width: none;
+}
+.futsal-records .futsal-stats-head,
+.futsal-records .futsal-stat-row {
+  grid-template-columns: minmax(0, 1fr) 64px 64px;
+  gap: 4px;
+}
+.futsal-records .futsal-stat-row .col-name {
+  font-size: 12px;
+  gap: 4px;
+}
+.futsal-records .futsal-stat-row .col-ga {
+  gap: 3px;
+}
+.futsal-records .futsal-standings {
+  padding: 8px 9px;
+}
+.futsal-records .futsal-standings-head h3 {
+  font-size: 12px;
+}
+.futsal-records .futsal-standings table {
+  font-size: 11px;
+}
+.futsal-records .futsal-standings th,
+.futsal-records .futsal-standings td {
+  padding: 3px 1px;
+}
+.futsal-records .futsal-standings thead th {
+  font-size: 10px;
+}
+.futsal-records .futsal-standings-note {
+  display: none;
 }
 
 @media (max-width: 860px) {
+  /* 모바일: 팀 영역은 내용 높이만큼만 (스크롤 없이 3팀이 다 보인다).
+     남는 세로 공간은 참석/불참·6쿼터 기록 쪽에 쓴다. */
+  .futsal {
+    flex: 0 0 auto;
+  }
   .futsal-teams {
     gap: 6px;
+    flex: 0 0 auto;
+  }
+  .futsal-token-grid {
+    flex: 0 0 auto;
+    padding: 6px;
+    gap: 4px;
+    align-content: flex-start;
+    justify-content: flex-start;
+  }
+  /* 팀 영역은 내용 높이만큼만 → 남는 화면은 참석/불참·6쿼터 기록이 더 많이 보이게 */
+  .app.is-futsal .bench {
+    max-height: 62dvh;
   }
   .futsal-team {
-    min-height: 108px;
+    min-height: 0;
   }
   .futsal-team-head {
     padding: 5px 6px;
@@ -2550,8 +2692,12 @@ body,
     padding: 6px;
   }
   .futsal-token-grid .token {
-    --token-size: 34px;
-    font-size: 9.5px;
+    --token-size: clamp(28px, 8vw, 34px);
+    font-size: 9px;
+  }
+  .futsal-records .futsal-stats-head,
+  .futsal-records .futsal-stat-row {
+    grid-template-columns: minmax(0, 1fr) 60px 60px;
   }
   .futsal-stats-head,
   .futsal-stat-row {

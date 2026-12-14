@@ -49,6 +49,9 @@ const TAIL = '[>›»|Il)\\]}·\\s]*'
 const HEADER_ATTENDING = new RegExp(`(?:^|\\s)(?:참\\s*석|참)\\s*${COUNT}${TAIL}$`)
 const HEADER_ABSENT = new RegExp(`(?:^|\\s)(?:불\\s*참|불)\\s*${COUNT}${TAIL}$`)
 const HEADER_NON_PARTICIPANT = /미\s*참\s*여/
+// 일정 화면의 '참석 대기  0 >' 줄 — 이름 목록도 아니고 참석/불참 섹션도 아니다.
+// (이 줄을 이름으로 읽으면 '대기' 또는 앞 이름과 붙은 '동균대기' 같은 가짜 말이 생긴다 — 2026-12-14 IMG_5257)
+const HEADER_WAITING = new Set(['참석대기', '참석대']) 
 
 // 일정 화면에는 이름 목록 사이에 안내 문장이 끼어든다.
 //   "참석 인원이 18명으로 제한됩니다." — 이 줄을 이름으로 읽으면 '제한됩니다' 같은 가짜 이름이 생긴다.
@@ -73,6 +76,8 @@ function headerKind(line) {
   // 머리글에는 한글이 '참'/'불' 계열만 있어야 한다 (이름 줄과 헷갈리지 않게)
   const letters = (t.match(/[\uAC00-\uD7A3]+/g) || []).join('')
   if (!letters) return null
+  // '참석 대기 0' — 섹션은 그대로 두고 이 줄만 버린다
+  if (HEADER_WAITING.has(letters.replace(/\s/g, ''))) return { kind: 'ignore', count: null }
   let m = HEADER_ATTENDING.exec(t)
   if (m && (letters === '참' || letters === '참석')) return { kind: 'attending', count: countOf(m[1]) }
   m = HEADER_ABSENT.exec(t)
@@ -150,6 +155,10 @@ export function parseVoteText(text) {
   const declared = { attending: null, absent: null }
   for (const line of lines) {
     const header = headerKind(line)
+    if (header && header.kind === 'ignore') {
+      // '참석 대기 0' 줄은 이름도 섹션도 아니다 (줄 전체를 무시)
+      continue
+    }
     if (header && header.kind === 'none') {
       section = null
       sawHeader = true

@@ -250,6 +250,77 @@ const twoLeftovers = buildImportPlan(nsalRoster, {
 })
 check('남은 이름이 둘 이상이면 추측하지 않는다', twoLeftovers.stats.corrected === 0 && twoLeftovers.stats.added === 2, JSON.stringify(twoLeftovers.stats))
 
+console.log('\n== 밴드 일정 화면 (IMG_5257 실측 OCR, 참석 18 · 불참 1) ==')
+// 2026-12-14 사용자가 보낸 실제 캡처를 tesseract(psm 6)로 읽은 결과 그대로.
+//  · 이름 사이에 '참석 인원이 18명으로 제한됩니다.' 안내 문장이 끼어든다
+//  · 그 아래 '참석 대기   0' 줄이 있다 — 이름도 섹션도 아니므로 버려야 한다
+//  · '장영호(일규)' '장도익(91)' 처럼 괄호가 붙은 이름은 괄호를 떼고 두 글자로 맞춘다
+const SCHEDULE_5257 = `14:22                                여수 099)
+< 、 엔살(비59!)
+쓸 김동균
+(스]  2026년 11월 6일 14:00ㆍ읽음 24
+ 일정           마가
+[풋살] 261111 판교킹주니어2호점 >
+2026년 11월 11일 (수) 20:30 ~ 22:30
+@ 기본 캘린더
+참석                                  18/18
+김완기, 황정욱, 류성민, 윤무영, 이건욱, 박효균,
+손동영, 김정우, 이윤제, 장영호(일규), 이준영,
+임종혁, 성유진, 이현준, 장도익(91), 강성구, 김동원,
+김동균
+참석 인원이 18명으로 제한됩니다.
+참석 대기                                 0
+불참                                      1
+김시경
+미참여 인원 17 >
+아이폰 캘린더에 저장`
+// 브라우저 전처리에서 안내 문장이 빠진 경우 (마지막 이름이 '참석 대기' 줄과 붙을 수 있다)
+const SCHEDULE_5257_NO_INFO = SCHEDULE_5257.replace('참석 인원이 18명으로 제한됩니다.\n', '')
+
+const s5257 = parseVoteText(SCHEDULE_5257)
+check('IMG_5257: 참석 18명 인식', s5257.attending.length === 18, JSON.stringify(s5257.attending))
+check('IMG_5257: 불참 1명(김시경)', eq(s5257.absent, ['김시경']), JSON.stringify(s5257.absent))
+check('IMG_5257: 화면에 적힌 인원(참석 18·불참 1)', eq(s5257.expected, { attending: 18, absent: 1 }), JSON.stringify(s5257.expected))
+check(
+  'IMG_5257: 참석 18명 이름 그대로',
+  eq(s5257.attending, ['김완기', '황정욱', '류성민', '윤무영', '이건욱', '박효균', '손동영', '김정우',
+    '이윤제', '장영호', '이준영', '임종혁', '성유진', '이현준', '장도익', '강성구', '김동원', '김동균']),
+  JSON.stringify(s5257.attending),
+)
+check(
+  'IMG_5257: 참석 대기·제한 문장이 이름으로 들어가지 않음',
+  !s5257.attending.concat(s5257.absent).some((n) => /대기|인원|제한|동균대기/.test(n)),
+  JSON.stringify(s5257.attending),
+)
+check('IMG_5257: 괄호 이름은 괄호를 떼고 읽는다', s5257.attending.includes('장영호') && s5257.attending.includes('장도익'))
+
+const sNoInfo = parseVoteText(SCHEDULE_5257_NO_INFO)
+check('안내 문장이 없어도 18명·불참 1', sNoInfo.attending.length === 18 && sNoInfo.absent.length === 1,
+  JSON.stringify(sNoInfo.attending))
+check('안내 문장이 없어도 마지막 이름(김동균)이 대기 줄과 붙지 않는다',
+  sNoInfo.attending.includes('김동균') && !sNoInfo.attending.some((n) => /대기/.test(n)),
+  JSON.stringify(sNoInfo.attending))
+
+const nsal18 = ['완기', '정욱', '성민', '무영', '건욱', '효균', '동영', '정우', '윤제', '영호', '준영', '종혁', '유진',
+  '현준', '도익', '성구', '동원', '동균']
+const roster5257 = [
+  ...nsal18.map((name, i) => ({ id: `q${i}`, name, group: GROUP.ABSENT, guest: false, pos: null })),
+  { id: 'qx', name: '시경', group: GROUP.ATTENDING, guest: false, pos: null },
+]
+const plan5257 = buildImportPlan(roster5257, s5257)
+check('IMG_5257 반영: 참석 18명', plan5257.next.filter((p) => p.group === GROUP.ATTENDING).length === 18,
+  JSON.stringify(plan5257.stats))
+check('IMG_5257 반영: 불참 1명(시경)', plan5257.next.filter((p) => p.group === GROUP.ABSENT).map((p) => p.name).join(',') === '시경')
+check('IMG_5257 반영: 새 회원 0 · 이름 보정 0', plan5257.stats.added === 0 && plan5257.stats.corrected === 0,
+  JSON.stringify(plan5257.stats))
+check('IMG_5257 반영: 괄호 이름이 두 글자 말로 (영호·도익)',
+  ['영호', '도익'].every((n) => plan5257.next.some((p) => p.name === n)))
+
+// 명단에 있지만 이 투표에 없는 선수(예: 이전 투표에서 참석)는 그대로 둔다 — 앱의 기존 규칙
+const withLeftover = [...roster5257, { id: 'qstay', name: '승우', group: GROUP.ATTENDING, guest: false, pos: null }]
+const planLeftover = buildImportPlan(withLeftover, s5257)
+check('투표에 없는 기존 참석자는 그대로 (규칙 확인)', planLeftover.next.find((p) => p.name === '승우')?.group === GROUP.ATTENDING)
+
 if (process.env.PRINT_SAMPLE) {
   console.log(JSON.stringify(samplePlan.next, null, 1))
 }

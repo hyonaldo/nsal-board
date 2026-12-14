@@ -105,16 +105,98 @@ export function withTeam(futsal, id, team) {
   return next
 }
 
-// 참석 인원을 A/B/C 에 최대한 균등하게 나눈다 (9명 → 3/3/3, 10명 → 4/3/3).
-export function randomTeams(ids, random = Math.random) {
-  const list = [...ids]
-  for (let i = list.length - 1; i > 0; i -= 1) {
+// 랜덤 3팀 배정에서 서로 몰리지 않게 나눌 두 그룹 (말 표시 이름 두 글자 기준)
+//  · 크랙: 동균 · 준석 · 성민 · 승우 · 윤제 · 유진
+//  · 올드: 효균 · 무영 · 정욱 · 성구 · 영호 · 용호
+// 밴드 캡처의 '박효균'·'고준석'처럼 성이 붙은 이름도 성을 떼고 본다.
+export const FUTSAL_CRACK_NAMES = ['동균', '준석', '성민', '승우', '윤제', '유진']
+export const FUTSAL_OLD_NAMES = ['효균', '무영', '정욱', '성구', '영호', '용호']
+
+export function specialGroupOf(name) {
+  const raw = String(name || '').replace(/\s+/g, '')
+  if (!raw) return null
+  const short = raw.length >= 3 ? raw.slice(1) : raw
+  const forms = new Set([raw, short])
+  if (FUTSAL_CRACK_NAMES.some((n) => forms.has(n))) return 'crack'
+  if (FUTSAL_OLD_NAMES.some((n) => forms.has(n))) return 'old'
+  return null
+}
+
+function shuffled(list, random) {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1))
-    ;[list[i], list[j]] = [list[j], list[i]]
+    ;[out[i], out[j]] = [out[j], out[i]]
   }
+  return out
+}
+
+// 그룹(크랙/올드/나머지)별 인원과 팀 전체 인원을 함께 고르게 맞춘다.
+// 한 명씩 놓을 때 '그 그룹에서 가장 적게 받은 팀 → 그래도 같으면 전체가 가장 적은 팀' 순으로 고르므로
+// 9명→3/3/3, 10명→4/3/3 같은 전체 균형이 유지되고, 크랙·올드도 팀별 편차 1명 안쪽이 된다.
+function balancedAssignment(ids, groupOf, random) {
   const teams = { A: [], B: [], C: [] }
-  list.forEach((id, i) => teams[FUTSAL_TEAMS[i % FUTSAL_TEAMS.length]].push(id))
+  const total = { A: 0, B: 0, C: 0 }
+  const groups = { crack: [], old: [], plain: [] }
+  for (const id of shuffled(ids, random)) groups[groupOf(id) || 'plain'].push(id)
+  const counts = {
+    crack: { A: 0, B: 0, C: 0 },
+    old: { A: 0, B: 0, C: 0 },
+    plain: { A: 0, B: 0, C: 0 },
+  }
+  for (const key of ['crack', 'old', 'plain']) {
+    for (const id of groups[key]) {
+      let pick = FUTSAL_TEAMS[0]
+      let best = Infinity
+      for (const team of shuffled(FUTSAL_TEAMS, random)) {
+        const score = counts[key][team] * 100 + total[team] * 10 + random()
+        if (score < best) {
+          best = score
+          pick = team
+        }
+      }
+      teams[pick].push(id)
+      counts[key][pick] += 1
+      total[pick] += 1
+    }
+  }
   return teams
+}
+
+// 조건을 얼마나 어겼는지 (0 이면 전체 인원 편차 ≤1, 크랙·올드 편차 ≤1)
+function balancePenalty(teams, groupOf) {
+  const sizes = FUTSAL_TEAMS.map((t) => teams[t].length)
+  let penalty = Math.max(0, Math.max(...sizes) - Math.min(...sizes) - 1) * 10
+  for (const key of ['crack', 'old']) {
+    const counts = FUTSAL_TEAMS.map((t) => teams[t].filter((id) => groupOf(id) === key).length)
+    if (!counts.some(Boolean)) continue
+    penalty += Math.max(0, Math.max(...counts) - Math.min(...counts) - 1) * 3
+  }
+  return penalty
+}
+
+// 참석 인원을 A/B/C 에 최대한 균등하게 나눈다 (9명 → 3/3/3, 10명 → 4/3/3).
+// nameOf 를 주면 크랙·올드가 한 팀에 몰리지 않도록 다시 나눈다(조건이 맞을 때까지 셔플 반복).
+export function randomTeams(ids, random = Math.random, nameOf = null) {
+  if (typeof nameOf !== 'function') {
+    const list = shuffled(ids, random)
+    const teams = { A: [], B: [], C: [] }
+    list.forEach((id, i) => teams[FUTSAL_TEAMS[i % FUTSAL_TEAMS.length]].push(id))
+    return teams
+  }
+  const groupOf = (id) => specialGroupOf(nameOf(id))
+  let best = null
+  let bestPenalty = Infinity
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const teams = balancedAssignment(ids, groupOf, random)
+    const penalty = balancePenalty(teams, groupOf)
+    if (penalty < bestPenalty) {
+      best = teams
+      bestPenalty = penalty
+    }
+    if (penalty === 0) break
+  }
+  return best
 }
 
 // 라운드에 그 팀이 뛰는가
