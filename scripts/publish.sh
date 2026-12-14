@@ -18,13 +18,15 @@ git remote get-url origin >/dev/null 2>&1 || git remote add origin "https://gith
 git push -u origin master
 
 echo "== Vercel 에 GitHub 저장소 연결"
-curl -s -X PATCH "https://api.vercel.com/v9/projects/${PROJECT_ID}?teamId=${TEAM_ID}" \
+# PATCH /v9/projects 는 gitRepository 를 받지 않는다(400 bad_request).
+# Git 연결은 전용 엔드포인트 POST /v9/projects/{id}/link 로 한다.
+curl -s -X POST "https://api.vercel.com/v9/projects/${PROJECT_ID}/link?teamId=${TEAM_ID}" \
   -H "Authorization: Bearer ${VERCEL_TOKEN}" -H 'Content-Type: application/json' \
-  -d "{\"gitRepository\":{\"type\":\"github\",\"repo\":\"${REPO}\"},\"framework\":\"vite\",\"buildCommand\":\"npm run build\",\"outputDirectory\":\"dist\"}" \
+  -d "{\"type\":\"github\",\"repo\":\"${REPO}\"}" \
   -o /tmp/nsal-link.json
 python3 - <<'PY'
 import json
 d = json.load(open('/tmp/nsal-link.json'))
-print('linked:', json.dumps(d.get('gitRepository'), ensure_ascii=False))
+print('linked:', json.dumps(d.get('link'), ensure_ascii=False))
 print('error:', d.get('error'), d.get('message'))
 PY
