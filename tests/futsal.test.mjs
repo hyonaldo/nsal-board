@@ -1,0 +1,200 @@
+// 풋살 모드 단위 테스트 (3팀 배정 · 6쿼터 대진/스코어 · 전적 · 시즌 합산)
+//   node tests/futsal.test.mjs
+
+import {
+  FUTSAL_ROUNDS,
+  emptyFutsal,
+  futsalHasData,
+  futsalTotals,
+  futsalTotalsAll,
+  normalizeFutsal,
+  randomTeams,
+  rankedTeams,
+  roundScore,
+  setRoundPairing,
+  standings,
+  teamOf,
+  withTeam,
+} from '../src/futsal.js'
+import { normalizeMatch, seasonCsv, seasonStats } from '../src/record.js'
+
+let passed = 0
+let failed = 0
+const failures = []
+function check(name, cond, detail = '') {
+  if (cond) {
+    passed += 1
+    console.log(`PASS  ${name}`)
+  } else {
+    failed += 1
+    failures.push(name)
+    console.log(`FAIL  ${name}${detail ? ` — ${detail}` : ''}`)
+  }
+}
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+console.log('== 기본 구조 ==')
+const empty = emptyFutsal()
+check('빈 상태: 6쿼터', empty.rounds.length === FUTSAL_ROUNDS)
+check(
+  '기본 대진 로테이션 (A·B → B·C → C·A → A·B → B·C → C·A)',
+  eq(empty.rounds.map((r) => [r.home, r.away]), [
+    ['A', 'B'],
+    ['B', 'C'],
+    ['C', 'A'],
+    ['A', 'B'],
+    ['B', 'C'],
+    ['C', 'A'],
+  ]),
+  JSON.stringify(empty.rounds.map((r) => [r.home, r.away])),
+)
+check('빈 팀 3개', eq(Object.keys(empty.teams), ['A', 'B', 'C']) && empty.teams.A.length === 0)
+check('기록 없음 판정', futsalHasData(empty) === false)
+
+console.log('\n== 정규화 ==')
+const messy = normalizeFutsal(
+  {
+    teams: { A: ['p1', 'p2', 'p1', 'ghost'], B: ['p2', 'p3'], C: [] },
+    rounds: [
+      { home: 'A', away: 'B', score: { A: 3, B: 1 }, stats: { p1: { g: 2, a: 1 }, ghost: { g: 1 } } },
+      { home: 'C', away: 'C', score: { C: 5 } },
+      { home: 'X', away: 'Y' },
+      null,
+    ],
+  },
+  new Set(['p1', 'p2', 'p3']),
+)
+check('같은 선수가 두 팀에 있으면 앞 팀만', eq(messy.teams.A, ['p1', 'p2']) && eq(messy.teams.B, ['p3']))
+check('참석하지 않은 선수는 팀에서 제외', !messy.teams.A.includes('ghost'))
+check('라운드 6개로 맞춤', messy.rounds.length === FUTSAL_ROUNDS)
+check('같은 팀끼리 대진은 다른 팀으로 교정', messy.rounds[1].home !== messy.rounds[1].away)
+check('알 수 없는 팀 이름은 기본 로테이션으로', messy.rounds[2].home === 'C' && messy.rounds[2].away === 'A')
+check('점수 보존', messy.rounds[0].score.A === 3 && messy.rounds[0].score.B === 1)
+check('명단에 없는 id 의 기록도 지우지 않는다 (기록 보존)', messy.rounds[0].stats.ghost?.g === 1)
+
+console.log('\n== 랜덤 3팀 배정 ==')
+const nine = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']
+const t9 = randomTeams(nine)
+check(
+  '9명 → 3/3/3',
+  t9.A.length === 3 && t9.B.length === 3 && t9.C.length === 3,
+  JSON.stringify(t9),
+)
+const t10 = randomTeams([...nine, 'j'])
+check('10명 → 4/3/3', [t10.A.length, t10.B.length, t10.C.length].join(',') === '4,3,3', JSON.stringify(t10))
+check(
+  '중복·누락 없음',
+  eq([...t9.A, ...t9.B, ...t9.C].sort(), [...nine].sort()),
+)
+const seeded = randomTeams(nine, () => 0)
+check('랜덤 함수 주입(결정적)', eq(seeded, randomTeams(nine, () => 0)))
+
+console.log('\n== 드래그 이동 (withTeam) ==')
+const base = { teams: { A: ['p1', 'p2'], B: ['p3'], C: [] }, rounds: emptyFutsal().rounds }
+const moved = withTeam(base, 'p1', 'C')
+check('A→C 이동', eq(moved.teams.A, ['p2']) && eq(moved.teams.C, ['p1']))
+check('다른 팀에서 빠짐', !moved.teams.B.includes('p1'))
+check('팀에서 빼기', eq(withTeam(moved, 'p1', null).teams.C, []))
+check('소속 조회', teamOf(moved, 'p1') === 'C' && teamOf(moved, 'p3') === 'B' && teamOf(moved, 'zz') === null)
+check('원본 불변', eq(base.teams.A, ['p1', 'p2']))
+
+console.log('\n== 6쿼터 결과 → A·B·C 전적 ==')
+const played = emptyFutsal()
+played.rounds = played.rounds.map((r, i) => {
+  const scores = [
+    { A: 3, B: 1 }, // 1Q A승
+    { B: 2, C: 2 }, // 2Q 무
+    { C: 0, A: 2 }, // 3Q A승
+    { A: 1, B: 4 }, // 4Q B승
+    { B: 3, C: 1 }, // 5Q B승
+    { C: 2, A: 1 }, // 6Q C승
+  ][i]
+  return { ...r, score: scores }
+})
+const table = standings(played)
+check('A: 4경기 2승 0무 2패 득7 실7 승점6',
+  table.A.played === 4 && table.A.win === 2 && table.A.draw === 0 && table.A.loss === 2 &&
+    table.A.goalsFor === 7 && table.A.goalsAgainst === 7 && table.A.points === 6,
+  JSON.stringify(table.A))
+check('B: 4경기 2승 1무 1패 득10 실7 승점7',
+  table.B.played === 4 && table.B.win === 2 && table.B.draw === 1 && table.B.loss === 1 &&
+    table.B.goalsFor === 10 && table.B.goalsAgainst === 7 && table.B.points === 7,
+  JSON.stringify(table.B))
+check('C: 4경기 1승 1무 2패 득5 실8 승점4',
+  table.C.played === 4 && table.C.win === 1 && table.C.draw === 1 && table.C.loss === 2 &&
+    table.C.goalsFor === 5 && table.C.goalsAgainst === 8 && table.C.points === 4,
+  JSON.stringify(table.C))
+check('순위: B > A > C', eq(rankedTeams(played).map((r) => r.team), ['B', 'A', 'C']))
+
+const untouched = emptyFutsal()
+check('0:0 만 있는 쿼터는 경기 수에 안 들어감', standings(untouched).A.played === 0)
+const drawWithStats = emptyFutsal()
+drawWithStats.rounds[0].stats = { p1: { g: 0, a: 1 } }
+check('0:0 이지만 기록이 있으면 무승부로 집계', standings(drawWithStats).A.draw === 1)
+
+console.log('\n== 대진 변경 ==')
+const r0 = { home: 'A', away: 'B', score: { A: 2, B: 1 }, stats: {} }
+const changed = setRoundPairing(r0, 'A', 'C')
+check('A·B → A·C, A 점수 유지', changed.home === 'A' && changed.away === 'C' && changed.score.A === 2 && changed.score.C === 0)
+check('같은 팀끼리는 변경 없음', setRoundPairing(r0, 'A', 'A') === r0)
+check('roundScore 기본 0', roundScore({}, 'A') === 0)
+
+console.log('\n== 골·어시 합계 ==')
+const stats = emptyFutsal()
+stats.rounds[0].stats = { p1: { g: 2, a: 0 }, p2: { g: 0, a: 1 } }
+stats.rounds[1].stats = { p1: { g: 1, a: 1 } }
+check('선수 합계', eq(futsalTotals(stats, 'p1'), { g: 3, a: 1 }))
+check('전체 합계', futsalTotalsAll(stats).size === 2 && futsalTotalsAll(stats).get('p2').a === 1)
+check('기록 없으면 0', eq(futsalTotals(stats, 'p9'), { g: 0, a: 0 }))
+
+console.log('\n== 경기 데이터와의 결합 ==')
+const roster = [
+  { id: 'p1', name: '효균', guest: false, hidden: false },
+  { id: 'p2', name: '현준', guest: false, hidden: false },
+  { id: 'p3', name: '종혁', guest: false, hidden: false },
+]
+const match = normalizeMatch(
+  {
+    date: '2026-12-16',
+    opponent: 'NSAL',
+    attendance: { p1: 1, p2: 2 },
+    quarters: [],
+    futsal: {
+      teams: { A: ['p1', 'p3'], B: ['p2'], C: [] },
+      rounds: [{ home: 'A', away: 'B', score: { A: 2, B: 0 }, stats: { p1: { g: 2, a: 0 }, p3: { g: 0, a: 1 } } }],
+    },
+  },
+  '2026-12-16',
+)
+check('경기에 풋살 데이터가 붙는다', Boolean(match.futsal) && match.futsal.rounds.length === 6)
+check('불참(p3)은 팀에서 빠진다', eq(match.futsal.teams.A, ['p1']))
+check('불참이어도 이미 남긴 골 기록은 유지', match.futsal.rounds[0].stats.p3?.a === 1)
+check('11:11 쿼터 4개는 그대로', match.quarters.length === 4)
+
+const noFutsal = normalizeMatch({ date: '2026-12-16', attendance: {}, quarters: [] }, '2026-12-16')
+check('풋살을 안 쓴 경기에는 futsal 키를 만들지 않는다', !('futsal' in noFutsal))
+
+console.log('\n== 시즌 통계·CSV 합산 ==')
+const season = [
+  normalizeMatch(
+    {
+      date: '2026-12-16',
+      opponent: 'NSAL',
+      attendance: { p1: 1, p2: 2 },
+      quarters: [],
+      futsal: { teams: { A: ['p1'], B: ['p2'], C: [] }, rounds: [{ home: 'A', away: 'B', score: { A: 3, B: 1 }, stats: { p1: { g: 3, a: 0 }, p2: { g: 1, a: 2 } } }] },
+    },
+    '2026-12-16',
+  ),
+]
+const rows = seasonStats(season, roster)
+const byName = (n) => rows.find((r) => r.name === n)
+check('풋살 골이 시즌 통계에 더해진다', byName('효균').g === 3, JSON.stringify(byName('효균')))
+check('풋살 어시도 더해진다', byName('현준').a === 2, JSON.stringify(byName('현준')))
+const csv = seasonCsv('2026', season, roster)
+check('CSV 머리글은 그대로', csv.split('\r\n')[1] === '이름,용병,출석,출전(Q),골,어시,평균 도착순서,1등 도착')
+check('CSV 에 풋살 골 반영', csv.includes('효균,,1,0,3,0,1.0,1'), csv.split('\r\n')[2])
+
+console.log(`\n결과: ${passed} 통과, ${failed} 실패`)
+if (failures.length) console.log(`실패 항목:\n- ${failures.join('\n- ')}`)
+process.exit(failed ? 1 : 0)

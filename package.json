@@ -1,0 +1,29 @@
+{
+  "name": "nsal-board",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test:regression": "node tests/regression.mjs",
+    "test:parse": "node tests/parse.test.mjs",
+    "test:record": "node tests/record.test.mjs",
+    "test:worker": "node tests/worker.test.mjs",
+    "test:capture": "node tests/capture.test.mjs",
+    "test:sync": "node tests/sync.test.mjs",
+    "test:issues": "ONLY=issues node tests/regression.mjs",
+    "test:unit": "node tests/record.test.mjs && node tests/futsal.test.mjs && node tests/capture.test.mjs && node tests/sync.test.mjs && node tests/worker.test.mjs && node tests/parse.test.mjs",
+    "test:futsal": "node tests/futsal.test.mjs"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "tesseract.js": "^5.1.1",
+    "vite": "^6.0.0"
+  }
+}

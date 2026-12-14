@@ -1,0 +1,2563 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background: #0b1016;
+  color: #eef3f8;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard",
+    "Malgun Gothic", sans-serif;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+:root {
+  --panel: #141c26;
+  --panel-soft: rgba(255, 255, 255, 0.035);
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --text: #eef3f8;
+  --muted: #8ea0b5;
+  --accent: #2f6ff0;
+  --accent-soft: rgba(47, 111, 240, 0.18);
+  --green: #22c55e;
+  --amber: #f59e0b;
+  /* 출전 숫자 포인트 컬러 (기록 표 '출전' + 작전판 말 배지 = 같은 의미) */
+  --play-accent: #4ade80;
+}
+
+/* ---------------- 전체 레이아웃 ---------------- */
+.app {
+  display: grid;
+  grid-template-columns: 328px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    "top top"
+    "bench pitch";
+  height: 100dvh;
+  width: 100vw;
+  background:
+    radial-gradient(1100px 700px at 78% -10%, rgba(47, 111, 240, 0.13), transparent 65%),
+    radial-gradient(900px 620px at 0% 100%, rgba(16, 120, 72, 0.12), transparent 60%),
+    #0b1016;
+}
+
+/* ---------------- 상단 바 ---------------- */
+.topbar {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: rgba(12, 18, 25, 0.86);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  z-index: 30;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-mark {
+  display: block;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #e33125;
+  box-shadow:
+    0 3px 12px rgba(227, 49, 37, 0.42),
+    0 0 0 1px rgba(255, 255, 255, 0.16);
+  flex: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.brand-text h1 {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.brand .subtitle {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+
+.status-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 2px;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
+.field-counter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line-strong);
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  /* 390px에서 '11 / 11명'이 두 줄로 접히지 않게 한다(#21) */
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.field-counter .counter-label {
+  font-size: 11px;
+  color: #b3c2d2;
+}
+
+.field-counter .counter-num {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.field-counter .counter-unit {
+  font-size: 11px;
+  color: #b3c2d2;
+}
+
+.field-counter.count-exact {
+  background: rgba(34, 197, 94, 0.2);
+  border-color: rgba(34, 197, 94, 0.75);
+  color: #bbf7d0;
+}
+
+.field-counter.count-over {
+  background: rgba(249, 115, 22, 0.22);
+  border-color: rgba(249, 115, 22, 0.75);
+  color: #fed7aa;
+}
+
+.sync-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #9fb0c4;
+  white-space: nowrap;
+  /* 오류·대기 상태에서는 눌러서 바로 재시도할 수 있는 버튼이다(#19) */
+  border: 0;
+  font-family: inherit;
+  cursor: default;
+}
+
+.sync-badge.sync-error,
+.sync-badge.sync-quota,
+.sync-badge.sync-pending {
+  cursor: pointer;
+}
+
+.sync-badge.sync-synced {
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+}
+
+.sync-badge.sync-saving {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+}
+
+.sync-badge.sync-error,
+.sync-badge.sync-quota {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+.sync-badge.sync-pending {
+  background: rgba(234, 179, 8, 0.2);
+  color: #fde68a;
+}
+
+.actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: #dde7f1;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.action-btn .icon {
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.9;
+}
+
+.btn-label-short {
+  display: none;
+}
+
+.action-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.action-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.action-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.action-btn.add {
+  background: rgba(47, 111, 240, 0.22);
+  border-color: rgba(122, 167, 255, 0.6);
+  color: #dbe7ff;
+}
+
+.action-btn.add:hover:not(:disabled) {
+  background: rgba(47, 111, 240, 0.34);
+}
+
+/* 명단 업로드 — 매 경기 쓰는 핵심 기능이라 ⋯ 메뉴가 아니라 밖에 둔다 */
+.action-btn.import {
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(74, 222, 128, 0.55);
+  color: #d7fbe5;
+}
+
+.action-btn.import:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.3);
+}
+
+.action-btn.import .icon {
+  font-size: 12px;
+}
+
+.action-btn.danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fecaca;
+}
+
+/* ---------------- 명단 패널 ---------------- */
+.bench {
+  grid-area: bench;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: rgba(17, 24, 33, 0.72);
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--panel-soft);
+  border: 1px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.group.drop-hover {
+  background: rgba(47, 111, 240, 0.14);
+  border-color: rgba(122, 167, 255, 0.75);
+  border-style: dashed;
+}
+
+.group.drop-blocked {
+  background: rgba(148, 163, 184, 0.08);
+  border-color: rgba(148, 163, 184, 0.35);
+  border-style: dashed;
+}
+
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.group-head h2 {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.order-edit-btn {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(148, 163, 184, 0.12);
+  color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.order-edit-btn:hover {
+  background: rgba(148, 163, 184, 0.22);
+  color: #f8fafc;
+}
+
+.order-edit-btn.is-editing {
+  background: rgba(59, 130, 246, 0.26);
+  border-color: rgba(96, 165, 250, 0.85);
+  color: #e0f2fe;
+}
+
+.group.is-order-edit {
+  background: rgba(59, 130, 246, 0.09);
+  border-color: rgba(96, 165, 250, 0.55);
+}
+
+.badge {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.badge em {
+  font-style: normal;
+  color: #93c5fd;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.dot-attending { background: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18); }
+.dot-guest { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18); }
+.dot-absent { background: #64748b; box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.18); }
+
+.token-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-height: 4px;
+}
+
+.group-empty {
+  font-size: 11px;
+  color: #64748b;
+  padding: 4px 2px;
+}
+
+.badge-loading {
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.token-skeleton {
+  --token-size: clamp(42px, 4.6vmin, 54px);
+  width: var(--token-size);
+  height: var(--token-size);
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.16);
+  border: 1.5px solid rgba(148, 163, 184, 0.22);
+  animation: skeleton-pulse 1.3s ease-in-out infinite;
+}
+
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+
+.bench-note {
+  margin-top: auto;
+  padding: 6px 4px 2px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #5f7286;
+}
+
+/* 명단은 항상 같은 순서(이름순)로 가지런히 */
+.group .token-grid {
+  align-items: flex-start;
+}
+
+/* ---------------- 선수 말 ---------------- */
+.token {
+  --token-size: clamp(42px, 4.6vmin, 54px);
+  width: var(--token-size);
+  height: var(--token-size);
+  flex: 0 0 auto;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: calc(var(--token-size) * 0.235);
+  font-weight: 700;
+  line-height: 1.08;
+  padding: 2px;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.38);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  word-break: keep-all;
+  color: #fff;
+}
+
+.token-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.token:active {
+  cursor: grabbing;
+}
+
+.token-attending {
+  background: radial-gradient(circle at 32% 28%, #6ba4fa, #1d4ed8 78%);
+  border-color: rgba(255, 255, 255, 0.9);
+}
+
+.token-guest {
+  background: radial-gradient(circle at 32% 28%, #fcd34d, #d97706 78%);
+  color: #241500;
+  border-color: rgba(255, 255, 255, 0.88);
+}
+
+/* 출전 0으로 잡힌 GK 말 — 일반(파랑)·용병(주황/노랑)·교체쌍(청록)·잔디(초록)와 구분되는 보라 계열 */
+.token-gk {
+  background: radial-gradient(circle at 32% 28%, #c084fc, #7e22ce 78%);
+  color: #ffffff;
+  border-color: rgba(250, 232, 255, 0.95);
+}
+
+/* 골 박스(골키퍼 자리) — 평소엔 은은하게, 말을 끌고 있을 때 살짝 진하게 */
+.gk-zone {
+  pointer-events: none;
+}
+
+.gk-zone-fill {
+  fill: rgba(168, 85, 247, 0.27);
+  stroke: rgba(216, 180, 254, 0.45);
+  stroke-width: 1.5;
+  transition: fill 0.15s ease, stroke 0.15s ease;
+}
+
+.gk-zone-label {
+  fill: rgba(240, 226, 255, 0.62);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  transition: fill 0.15s ease;
+}
+
+.gk-zone.is-highlight .gk-zone-fill {
+  fill: rgba(168, 85, 247, 0.42);
+  stroke: rgba(233, 213, 255, 0.8);
+}
+
+.gk-zone.is-highlight .gk-zone-label {
+  fill: rgba(248, 243, 255, 0.95);
+}
+
+.token-absent {
+  background: radial-gradient(circle at 32% 28%, #7c8aa0, #3f4c5f 80%);
+  color: #dfe7f0;
+  border: 2px dashed rgba(255, 255, 255, 0.45);
+  opacity: 0.78;
+}
+
+.ghost-origin {
+  opacity: 0.22;
+}
+
+/* ---------------- 교체 페어 말 (한 자리에 2명) ---------------- */
+/* 크기는 작전판 말(.token-on-pitch)의 --token-size 를 그대로 쓰고, 좌/우로 조금 넓힌다.
+   왼쪽 반=먼저 놓인 선수(파랑), 오른쪽 반=포개 붙인 교체 선수(청록).
+   두 선수 체력 게이지는 말 아래에 나란히 둔다 (이름을 가리지 않는다). */
+.token-pair {
+  width: calc(var(--token-size) * 1.62);
+  height: var(--token-size);
+  padding: 0;
+  display: block;
+  overflow: visible;
+  border-radius: calc(var(--token-size) * 0.5);
+  background: #1d4ed8;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  z-index: 11;
+}
+
+.token-pair .pair-half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50.5%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  line-height: 1;
+  font-size: max(8px, calc(var(--token-size) * 0.235));
+  font-weight: 800;
+  letter-spacing: -0.4px;
+}
+
+.token-pair .pair-half .token-name {
+  max-width: 92%;
+  padding: 0 1px;
+}
+
+.token-pair .pair-base {
+  left: 0;
+  border-radius: 999px 0 0 999px;
+  background: linear-gradient(160deg, #7db1fb, #1d4ed8 82%);
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.token-pair .pair-sub {
+  right: 0;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(160deg, #7fe6d3, #0f766e 84%);
+  color: #03221e;
+}
+
+.token-pair .pair-half.pair-guest {
+  background: linear-gradient(160deg, #fcd34d, #d97706 82%);
+  color: #241500;
+  text-shadow: none;
+}
+
+.token-pair .pair-divider {
+  position: absolute;
+  left: 50%;
+  top: 12%;
+  bottom: 12%;
+  width: 1.5px;
+  transform: translateX(-50%);
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}
+
+/* 두 선수 체력 게이지: 말 아래에 나란히 (왼쪽=기준 선수, 오른쪽=교체 선수) */
+.token-pair .pair-gauges {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--token-size) * -0.2);
+  transform: translateX(-50%);
+  display: flex;
+  gap: calc(var(--token-size) * 0.26);
+  pointer-events: none;
+}
+
+.token-pair .pair-gauges .energy {
+  position: static;
+  transform: none;
+  gap: 1px;
+  padding: 0.5px 1px;
+  z-index: 4;
+}
+
+.token-pair .pair-gauges .energy .energy-cell {
+  width: 3.5px;
+  height: 3px;
+}
+
+.token-pair:hover {
+  transform: translate(-50%, -50%) scale(1.05);
+  z-index: 13;
+}
+
+/* 다른 말 위로 끌어와 '교체 페어로 붙는다'는 표시 */
+.token.merge-target {
+  box-shadow: 0 0 0 4px rgba(134, 239, 172, 0.85), 0 6px 18px rgba(0, 0, 0, 0.5);
+  z-index: 14;
+}
+
+/* ---------------- 작전판 ---------------- */
+.pitch-area {
+  grid-area: pitch;
+  --strip-space: 128px; /* 상단 2줄 스트립 + 간격이 작전판에서 차지하는 높이 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  min-height: 0;
+  min-width: 0;
+  container-type: size;
+  overflow: hidden;
+}
+
+.pitch-frame {
+  position: relative;
+  flex: 0 0 auto;
+  width: min(100%, calc((100cqh - 42px) * 680 / 540));
+  aspect-ratio: 680 / 540;
+  border-radius: 20px;
+  padding: 0;
+  box-shadow:
+    0 22px 50px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  transition: box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.pitch-frame.is-drop-active {
+  box-shadow:
+    0 22px 50px rgba(0, 0, 0, 0.55),
+    0 0 0 2px rgba(134, 239, 172, 0.85),
+    0 0 30px rgba(34, 197, 94, 0.35);
+}
+
+.pitch-frame.is-converting.is-drop-active {
+  transform: scale(1.004);
+}
+
+.pitch {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #1f7a3f;
+  touch-action: none;
+}
+
+.pitch-turf {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(
+      to right,
+      #1e7a3e 0 11.12%,
+      #23884a 11.12% 22.24%
+    );
+}
+
+.pitch-turf::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.12), transparent 60%),
+    radial-gradient(120% 80% at 50% 100%, rgba(0, 0, 0, 0.28), transparent 65%);
+}
+
+.pitch-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.pitch-watermark {
+  position: absolute;
+  top: 32%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(18px, 6vmin, 46px);
+  font-weight: 800;
+  letter-spacing: 0.35em;
+  color: rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.pitch-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 20px;
+  border-radius: 14px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.28);
+  background: rgba(6, 24, 14, 0.34);
+  text-align: center;
+  pointer-events: none;
+}
+
+.pitch-empty strong {
+  word-break: keep-all;
+  font-size: clamp(12px, 1.9vmin, 15px);
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.pitch-empty span {
+  font-size: clamp(10px, 1.5vmin, 12px);
+  color: rgba(255, 255, 255, 0.6);
+  word-break: keep-all;
+  max-width: 34ch;
+}
+
+.pitch-convert-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(6, 24, 14, 0.78);
+  border: 1px solid rgba(134, 239, 172, 0.7);
+  color: #dcfce7;
+  font-size: clamp(10px, 1.7vmin, 12.5px);
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+.pitch-convert-hint strong {
+  color: #86efac;
+}
+
+/* 다른 말 위에 포개 놓으면 교체 페어로 붙는다는 안내 (같은 자리, 문구만 다름) */
+.pitch-pair-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(4, 30, 24, 0.82);
+  border: 1px solid rgba(125, 230, 211, 0.75);
+  color: #ccfbf1;
+  font-size: clamp(10px, 1.7vmin, 12.5px);
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+.pitch-pair-hint strong {
+  color: #7fe6d3;
+}
+
+/* 교체 페어 분리 선택창 (롱프레스/오래 누르기) */
+.pair-menu {
+  position: fixed;
+  z-index: 400;
+  min-width: 168px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(10, 18, 26, 0.97);
+  border: 1px solid rgba(125, 230, 211, 0.5);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6);
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pair-menu-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #7fe6d3;
+  padding: 0 4px 2px;
+  white-space: nowrap;
+}
+
+.pair-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e8eef6;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pair-menu button:hover {
+  background: rgba(125, 230, 211, 0.16);
+}
+
+.pair-menu button span {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #93a7bc;
+}
+
+.pitch-caption {
+  font-size: 11.5px;
+  color: #7d8fa4;
+  text-align: center;
+  line-height: 1.4;
+  max-width: 72ch;
+}
+
+/* 작전판 위의 말: 크기는 작전판 폭에 비례 */
+.token-on-pitch {
+  --token-size: clamp(36px, 7.1%, 52px);
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 10;
+}
+
+.token-on-pitch:hover {
+  transform: translate(-50%, -50%) scale(1.06);
+  z-index: 12;
+}
+
+.token-dragging {
+  --token-size: clamp(42px, 4.6vmin, 54px);
+  position: fixed;
+  transform: translate(-50%, -50%) scale(1.08);
+  z-index: 999;
+  pointer-events: none;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+  opacity: 0.96;
+}
+
+
+/* ---------------- 선수 관리 모달 ---------------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(4, 8, 13, 0.72);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.modal {
+  width: min(520px, 100%);
+  max-height: min(76dvh, 640px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 18px;
+  background: #131c26;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6);
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modal-head h2 {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.modal-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: #dbe6f2;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.modal-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.add-row,
+.edit-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.name-input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #eef3f8;
+  font-family: inherit;
+  font-size: 13.5px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.name-input:focus {
+  outline: none;
+  border-color: rgba(122, 167, 255, 0.85);
+  background: rgba(47, 111, 240, 0.12);
+}
+
+.name-input::placeholder {
+  color: #6b7d92;
+}
+
+.guest-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 12px;
+  font-weight: 600;
+  color: #c9d6e4;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.guest-check input {
+  accent-color: #f59e0b;
+  cursor: pointer;
+}
+
+.guest-check.on {
+  border-color: rgba(245, 158, 11, 0.8);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+.add-btn {
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(122, 167, 255, 0.75);
+  background: var(--accent);
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.add-btn:hover {
+  background: #3d7bf7;
+}
+
+.modal-note {
+  font-size: 11px;
+  color: #7f92a8;
+  line-height: 1.4;
+}
+
+.modal-note strong {
+  color: #9dc0ff;
+}
+
+/* ---------------- 명단 업로드 창 ---------------- */
+.import-modal {
+  gap: 9px;
+}
+
+.import-lead {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #a8b9cc;
+}
+
+.import-file-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 14px 12px;
+  border-radius: 13px;
+  border: 1px dashed rgba(74, 222, 128, 0.55);
+  background: rgba(34, 197, 94, 0.12);
+  color: #d7fbe5;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.import-file-btn:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.2);
+}
+
+.import-file-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.import-file-icon {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.import-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  clip: rect(0 0 0 0);
+}
+
+.import-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.import-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.import-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #22c55e, #4ade80);
+  transition: width 0.25s ease;
+}
+
+.import-progress-label {
+  font-size: 11px;
+  color: #9fb0c4;
+  word-break: break-all;
+}
+
+.import-error {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fecaca;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.import-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #7f92a8;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.import-divider::before,
+.import-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.import-text-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.import-textarea {
+  width: 100%;
+  min-height: 104px;
+  max-height: 26dvh;
+  resize: vertical;
+  padding: 10px 11px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #eef3f8;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.import-textarea:focus {
+  outline: none;
+  border-color: rgba(74, 222, 128, 0.8);
+  background: rgba(34, 197, 94, 0.1);
+}
+
+.import-textarea::placeholder {
+  color: #6b7d92;
+}
+
+.import-apply {
+  width: 100%;
+}
+
+.import-apply:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.roster-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+  color: #cfdcea;
+}
+
+.roster-count {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.roster-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-y: auto;
+  margin: 0 -4px;
+  padding: 0 4px 2px;
+  min-height: 0;
+}
+
+.roster-list li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 6px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.roster-list li.editing {
+  background: rgba(47, 111, 240, 0.14);
+}
+
+.roster-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.roster-dot.attending { background: #3b82f6; }
+.roster-dot.guest { background: #f59e0b; }
+.roster-dot.absent { background: #64748b; }
+
+.roster-name {
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.chip-attending {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+}
+
+.chip-absent {
+  background: rgba(100, 116, 139, 0.22);
+  color: #cbd5e1;
+}
+
+.chip-guest {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+.roster-list .mini-btn {
+  margin-left: auto;
+}
+
+.roster-list .mini-btn + .mini-btn {
+  margin-left: 0;
+}
+
+.mini-btn {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: #d7e2ee;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mini-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.mini-btn.primary {
+  background: var(--accent);
+  border-color: rgba(122, 167, 255, 0.8);
+  color: #fff;
+}
+
+.mini-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fecaca;
+}
+
+/* ---------------- 토스트 ---------------- */
+.toast {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(12, 20, 28, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+  font-weight: 600;
+  color: #eef3f8;
+  z-index: 1000;
+  pointer-events: none;
+  animation: toast-in 0.18s ease-out;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes toast-in-center {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* ---------------- 태블릿 / 좁은 화면 ---------------- */
+@media (max-width: 1024px) and (min-width: 861px) {
+  .app {
+    grid-template-columns: 296px minmax(0, 1fr);
+  }
+  .action-btn .btn-label {
+    display: none;
+  }
+  .action-btn {
+    padding: 7px 9px;
+  }
+}
+
+/* ---------------- 모바일 (세로) ---------------- */
+@media (max-width: 860px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "top"
+      "pitch"
+      "bench";
+  }
+
+  .topbar {
+    padding: 8px 10px;
+    gap: 8px 10px;
+  }
+
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+  }
+
+  .brand-text h1 {
+    font-size: 15px;
+  }
+
+  .brand .subtitle {
+    display: none;
+  }
+
+  .status-strip {
+    gap: 6px;
+  }
+
+  .field-counter {
+    padding: 4px 9px;
+  }
+
+  .field-counter .counter-num {
+    font-size: 16px;
+  }
+
+  .sync-badge {
+    font-size: 9.5px;
+    padding: 3px 7px;
+  }
+
+  .actions {
+    order: 3;
+    width: 100%;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .action-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    gap: 3px;
+    padding: 7px 4px;
+    font-size: 11px;
+    border-radius: 8px;
+  }
+
+  .action-btn .icon {
+    font-size: 12px;
+  }
+
+  .btn-label {
+    display: none;
+  }
+
+  .btn-label-short {
+    display: inline;
+  }
+
+  .pitch-area {
+    padding: 8px 8px 4px;
+    gap: 4px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pitch-frame {
+    width: min(100%, calc((100cqh - 8px) * 680 / 540));
+    border-radius: 16px;
+  }
+
+  .pitch {
+    border-radius: 16px;
+  }
+
+  .pitch-caption {
+    display: none;
+  }
+
+  .bench {
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 8px 12px;
+    border-right: none;
+    border-top: 1px solid var(--line);
+    background: rgba(14, 20, 28, 0.94);
+    max-height: 44dvh;
+    overflow-y: auto;
+  }
+
+  .group {
+    padding: 6px 8px;
+    gap: 5px;
+    border-radius: 11px;
+  }
+
+  .group-head h2 {
+    font-size: 11.5px;
+  }
+
+  .badge {
+    font-size: 10px;
+  }
+
+  /* 명단은 가로 캐러셀이 아니라 줄바꿈 고정 배치: 정렬된 자리가 움직이지 않고,
+     말 위 손짓은 밖으로 빼내는 드래그만 된다 (영역 안 이동·스크롤 없음) */
+  .token-grid {
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 6px;
+    padding: 1px;
+    min-height: 0;
+  }
+
+  .token {
+    --token-size: 44px;
+  }
+
+  .token-on-pitch {
+    --token-size: clamp(34px, 7.1%, 46px);
+    --token-size: clamp(34px, min(7.1%, 8.6vmin), 46px);
+  }
+
+  /* 모바일에서는 명단을 가리지 않도록 화면 위쪽에 잠깐 띄운다 */
+  .toast {
+    left: 50%;
+    top: calc(env(safe-area-inset-top, 0px) + 90px);
+    bottom: auto;
+    transform: translateX(-50%);
+    font-size: 12px;
+    padding: 8px 14px;
+    animation: toast-in-center 0.18s ease-out;
+  }
+
+  .pitch-empty {
+    padding: 10px 14px;
+    max-width: 78%;
+  }
+
+  .pitch-empty strong {
+    font-size: 13px;
+  }
+
+  .pitch-empty span {
+    font-size: 11px;
+  }
+
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal {
+    width: 100%;
+    max-height: 82dvh;
+    border-radius: 18px 18px 0 0;
+    padding: 14px 14px calc(env(safe-area-inset-bottom, 0px) + 14px);
+  }
+
+  .roster-list li {
+    padding: 4px 5px;
+    gap: 6px;
+  }
+
+  .roster-name {
+    font-size: 12.5px;
+  }
+
+  .bench-note {
+    display: none;
+  }
+}
+
+/* ---------------- 모바일 (가로) ---------------- */
+@media (max-width: 940px) and (orientation: landscape) and (max-height: 560px) {
+  .app {
+    grid-template-columns: 190px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "top top"
+      "bench pitch";
+  }
+
+  .topbar {
+    padding: 5px 10px;
+    gap: 8px;
+  }
+
+  .brand-text .subtitle,
+  .sync-badge,
+  .pitch-caption,
+  .btn-label {
+    display: none;
+  }
+
+  .btn-label-short {
+    display: inline;
+  }
+
+  .action-btn {
+    padding: 5px 7px;
+  }
+
+  .brand-mark {
+    width: 26px;
+    height: 26px;
+  }
+
+  .bench {
+    padding: 6px;
+    gap: 6px;
+    border-right: 1px solid var(--line);
+    border-top: none;
+    max-height: none;
+  }
+
+  .token {
+    --token-size: 34px;
+  }
+
+  .group {
+    padding: 6px;
+  }
+
+  .token-grid {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}
+
+/* ---------------- 캐러셀/드롭 피드백 (UX 개선) ---------------- */
+.menu-wrap {
+  position: relative;
+}
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  min-width: 168px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #16202c;
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.menu button {
+  text-align: left;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #dde7f1;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.menu button:hover:not(:disabled) { background: rgba(255,255,255,0.09); }
+.menu button:disabled { opacity: 0.45; cursor: default; }
+.menu button.danger { color: #fca5a5; }
+.menu button.danger:hover { background: rgba(239,68,68,0.16); }
+
+.drop-chip {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(47,111,240,0.32);
+  border: 1px solid rgba(147,197,253,0.9);
+  color: #dbeafe;
+  white-space: nowrap;
+  animation: drop-chip-in 0.15s ease-out;
+}
+@keyframes drop-chip-in {
+  from { opacity: 0; transform: translateY(-3px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+
+.group.drop-hover {
+  background: rgba(47,111,240,0.16);
+  border-color: rgba(147,197,253,0.95);
+  box-shadow: inset 0 0 0 1px rgba(147,197,253,0.45), 0 0 0 3px rgba(47,111,240,0.18);
+}
+
+.drop-placeholder {
+  --token-size: clamp(42px, 4.6vmin, 54px);
+  width: var(--token-size);
+  height: var(--token-size);
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 2px dashed rgba(147,197,253,0.95);
+  background: rgba(47,111,240,0.22);
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 2px;
+  animation: placeholder-pulse 0.9s ease-in-out infinite;
+}
+.drop-placeholder span {
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #dbeafe;
+  word-break: keep-all;
+}
+.drop-placeholder.is-here {
+  border-color: rgba(148,163,184,0.8);
+  background: rgba(148,163,184,0.16);
+  animation: none;
+}
+.drop-placeholder.is-here span { color: #cbd5e1; }
+@keyframes placeholder-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.07); opacity: 1; }
+}
+
+.drop-marker {
+  position: absolute;
+  width: clamp(40px, 8%, 58px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px dashed rgba(220,252,231,0.95);
+  background: rgba(34,197,94,0.22);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 9;
+  animation: placeholder-pulse 0.9s ease-in-out infinite;
+}
+
+.token.just-landed { animation: landed-pop 0.55s ease-out; }
+.token-on-pitch.just-landed { animation: landed-pop-pitch 0.55s ease-out; }
+@keyframes landed-pop {
+  0% { transform: scale(1.28); box-shadow: 0 0 0 6px rgba(134,239,172,0.55); }
+  55% { transform: scale(0.94); }
+  100% { transform: scale(1); box-shadow: 0 3px 10px rgba(0,0,0,0.38); }
+}
+@keyframes landed-pop-pitch {
+  0% { transform: translate(-50%,-50%) scale(1.3); box-shadow: 0 0 0 6px rgba(134,239,172,0.55); }
+  55% { transform: translate(-50%,-50%) scale(0.94); }
+  100% { transform: translate(-50%,-50%) scale(1); }
+}
+
+.token-dragging {
+  transform: translate(-50%, -58%) scale(1.14);
+  box-shadow: 0 16px 34px rgba(0,0,0,0.65), 0 0 0 3px rgba(255,255,255,0.35);
+}
+
+@media (max-width: 860px) {
+  .bench .token {
+    touch-action: none;
+  }
+  .token-grid .token {
+    --token-size: 42px;
+  }
+  .actions { width: auto; order: 0; margin-left: auto; overflow: visible; }
+  .action-btn { flex: 0 0 auto; padding: 7px 10px; }
+  .topbar { flex-wrap: nowrap; }
+  .status-strip { min-width: 0; }
+}
+@media (max-width: 430px) {
+  .field-counter .counter-label { display: none; }
+  .brand-text h1 { font-size: 14px; white-space: nowrap; }
+  .sync-badge { display: none; }
+  .sync-badge.sync-error,
+  .sync-badge.sync-quota { display: inline-block; }
+  /* 명단 업로드 · 말 추가가 좌은 화면에서도 한 번에 보이도록 글자만 남긴다 */
+  .action-btn.import .icon,
+  .action-btn.add .icon { display: none; }
+  .actions { gap: 4px; }
+  .action-btn { padding: 7px 8px; }
+  .action-btn.import,
+  .action-btn.add { padding: 7px 9px; font-weight: 700; }
+}
+
+/* ---------------- 경기 상단 2줄 / 기록 영역 ---------------- */
+/* 1줄: 날짜 · vs · 상대팀 / 2줄: 쿼터 칩 · 합계 (PC·모바일 공통) */
+.match-strip {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: min(100%, calc((100cqh - var(--strip-space, 128px)) * 680 / 540));
+  min-height: 38px;
+  padding: 5px 8px;
+  border-radius: 12px;
+  background: rgba(17, 24, 33, 0.78);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.match-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+/* 1줄 오른쪽 빈 자리: 나중에 붙일 기능(경기장·메모 등)이 여기서부터 채워진다 */
+.match-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.match-row-quarters { gap: 8px; }
+.match-date,
+.match-opp {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: #eef3f8;
+  font: inherit;
+  font-weight: 600;
+  padding: 5px 7px;
+  min-width: 0;
+  user-select: text;
+  -webkit-user-select: text;
+  color-scheme: dark;
+}
+.match-date-field {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 132px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.match-date { width: 100%; flex: 0 1 auto; }
+.match-date-short { display: none; }
+.match-date { width: 132px; flex: 0 1 auto; }
+/* 상대팀 이름은 30자까지 여유 있게 보이도록 남는 폭을 다 쓰되, 너무 길게 늘어나지 않게 상한을 둔다 */
+.match-opp { flex: 1 1 auto; width: auto; max-width: min(100%, 26rem); }
+.match-vs { color: var(--muted); font-weight: 700; }
+.quarter-chips { display: flex; gap: 4px; flex: 0 1 auto; min-width: 0; }
+.quarter-chip {
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: #c9d6e4;
+  border-radius: 999px;
+  padding: 5px 9px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.quarter-chip.on {
+  background: rgba(47, 111, 240, 0.32);
+  border-color: rgba(122, 167, 255, 0.85);
+  color: #fff;
+}
+.match-total { color: var(--muted); margin-left: auto; flex: 0 0 auto; }
+.match-total strong { color: #fff; font-size: 14px; }
+.pitch-area .pitch-frame {
+  width: min(100%, calc((100cqh - var(--strip-space, 128px)) * 680 / 540));
+}
+
+/* 공격/미드/수비 연한 표시 (표시만, 드래그 간섭 없음) */
+.zone-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.zone-labels span {
+  position: absolute;
+  /* 외곽선(x=18/680) 안쪽에 둬서 글자가 선에 걸치지 않게 */
+  left: calc(2.65% + 8px);
+  transform: translateY(-50%);
+  font-size: clamp(10px, 1.6vmin, 13px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.42);
+}
+.zone-labels span:nth-child(1) { top: 16.66%; }
+.zone-labels span:nth-child(2) { top: 50%; }
+.zone-labels span:nth-child(3) { top: 83.33%; }
+.zone-labels::before,
+.zone-labels::after {
+  content: "";
+  position: absolute;
+  left: 2.65%;
+  right: 2.65%;
+  border-top: 1.5px dashed rgba(255, 255, 255, 0.26);
+}
+.zone-labels::before { top: 33.33%; }
+.zone-labels::after { top: 66.66%; }
+
+/* 출전 총합 배지 / 도착 순서 배지 (말 모서리, 텍스트 내용에는 안 들어감) */
+/* 같은 숫자라도 의미가 다르다:
+   - 도착 순서(참석 명단): 지금까지의 기본 흰 배지
+   - 출전 쿼터(작전판, 불참): 기록 표 '출전' 숫자와 같은 민트색 */
+.token { position: relative; }
+.token-on-pitch { position: absolute; }
+.token[data-badge]::after {
+  content: attr(data-badge);
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #1e3a8a;
+  border: 1.5px solid rgba(30, 58, 138, 0.55);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+  z-index: 2;
+}
+.token[data-badge][data-badge-kind="play"]::after {
+  background: var(--play-accent);
+  color: #062e26;
+  border-color: rgba(6, 46, 38, 0.55);
+}
+
+/* 불참인데 오늘 기록이 남은 선수: 숫자·게이지 대신 조용한 '!' 경고 */
+.token-warn {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #f97316;
+  color: #1b1206;
+  border: 1.5px solid rgba(120, 53, 15, 0.6);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 3;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.token-absent .token-warn { background: #fb923c; }
+@media (max-width: 860px) {
+  .token-warn { width: 14px; height: 14px; font-size: 10px; top: -5px; right: -5px; }
+}
+
+/* 작전판 말의 4칸 에너지 게이지 (남은 출전 여유). 0.5칸은 반만 채운다. */
+/* 말 하단 중앙, 말 폭의 절반 남짓한 작은 4칸 게이지 (말 테두리에 살짝 걸친다) */
+.token .energy {
+  position: absolute;
+  bottom: -3px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 1.5px;
+  padding: 1px 1.5px;
+  border-radius: 3px;
+  background: rgba(2, 14, 9, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.token .energy-cell {
+  display: block;
+  width: 5px;
+  height: 3.5px;
+  border-radius: 0.5px;
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.token .energy-cell b {
+  display: block;
+  height: 100%;
+  background: var(--play-accent);
+  box-shadow: 0 0 3px rgba(74, 222, 128, 0.75);
+}
+
+@media (max-width: 860px) {
+  .token .energy {
+    bottom: -2px;
+    gap: 1px;
+    padding: 0.5px 1px;
+  }
+  .token .energy-cell {
+    width: 4px;
+    height: 3px;
+  }
+}
+.token-dragging { position: fixed; }
+
+.record-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  touch-action: pan-y;
+}
+.record-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.record-head h2 { font-size: 13px; font-weight: 800; }
+.record-sub { font-size: 12.5px; font-weight: 700; margin-top: 4px; }
+.record-note { font-size: 11px; line-height: 1.45; color: var(--muted); }
+.record-empty { font-size: 12px; color: var(--muted); padding: 6px 2px; }
+.record-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.record-table th,
+.record-table td {
+  padding: 5px 4px;
+  text-align: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.record-table thead th { color: var(--muted); font-size: 11px; }
+.record-table tbody th {
+  text-align: left;
+  font-weight: 600;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.record-table .cur { background: rgba(47, 111, 240, 0.16); }
+.record-table .sum { font-weight: 800; color: #fff; }
+/* 참석자별 기록: 데스크톱·태블릿의 좁은 벤치에서도 −/+ 버튼이 잘리지 않게 고정 배치 */
+.record-table.players { table-layout: fixed; }
+.record-table.players thead th:first-child { width: 32%; }
+.record-table.players thead th:nth-child(2) { width: 17%; }
+.record-table.players thead th:nth-child(3),
+.record-table.players thead th:nth-child(4) { width: 25.5%; }
+.record-table.players th,
+.record-table.players td { padding-left: 2px; padding-right: 2px; }
+.record-table.players .stat-ctrl { gap: 3px; }
+.record-table.players .stat-btn { width: 22px; height: 22px; }
+.record-table.players .chip { font-size: 9px; padding: 0 4px; margin-left: 3px; }
+/* 시즌 통계 표: 도착순서(평균 · 1등) 열까지 6열 — 모바일에서도 넘치지 않게 폭을 나눠 고정 */
+.record-table.season { table-layout: fixed; }
+.record-table.season thead th:first-child { width: 30%; }
+.record-table.season thead th:nth-child(2) { width: 12%; }
+.record-table.season thead th:nth-child(3) { width: 13%; }
+.record-table.season thead th:nth-child(4),
+.record-table.season thead th:nth-child(5) { width: 11%; }
+.record-table.season thead th:nth-child(6) { width: 23%; }
+.record-table.season th,
+.record-table.season td { padding-left: 2px; padding-right: 2px; }
+.record-table.season .chip { font-size: 9px; padding: 0 4px; margin-left: 3px; }
+.record-table.season .arr-cell { line-height: 1.15; }
+.record-table.season .arr-cell span { display: block; font-weight: 700; color: #c9d6e4; }
+.record-table.season .arr-cell small { display: block; font-size: 9.5px; color: var(--muted); }
+/* 불참인데 오늘 기록이 남은 선수 행 (점수에는 계속 잡히므로 표에서 지우지 않는다) */
+.chip-absent { background: rgba(249, 115, 22, 0.2); color: #fdba74; }
+.record-table.players tr.row-absent th { color: #fdba74; }
+.play-static { font-weight: 700; color: #c9d6e4; }
+.record-warn { color: #fdba74; }
+.att-order {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(248, 250, 252, 0.92);
+  color: #1e3a8a;
+  font-size: 10px;
+  font-weight: 800;
+  margin-right: 2px;
+}
+.stat-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.stat-ctrl strong { min-width: 14px; }
+.stat-btn,
+.play-btn {
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2ecf7;
+  border-radius: 7px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.stat-btn { width: 24px; height: 24px; line-height: 1; }
+.play-btn { padding: 3px 8px; }
+/* 기록 표 '출전' 숫자는 말의 출전 배지와 같은 민트색 */
+.play-btn { color: var(--play-accent); border-color: rgba(74, 222, 128, 0.45); }
+.stat-btn:active, .play-btn:active { background: rgba(47, 111, 240, 0.35); }
+.opp-score-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #c9d6e4;
+}
+
+/* 공유 / 시즌 통계 */
+.share-modal, .stats-modal { width: min(640px, 100%); overflow-y: auto; }
+.share-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.share-toggle input { accent-color: var(--accent); width: 16px; height: 16px; }
+.share-preview {
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  max-height: 52dvh;
+  overflow: auto;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.share-preview img { max-width: 100%; height: auto; display: block; }
+.share-actions { display: flex; gap: 8px; align-items: center; }
+.share-actions .add-btn { flex: 1; padding: 12px 16px; }
+.stats-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.stats-controls select {
+  margin-left: 7px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #eef3f8;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font: inherit;
+  color-scheme: dark;
+}
+.match-list { list-style: none; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.match-list button {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: #dbe7f3;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+.match-list button:hover { background: rgba(255, 255, 255, 0.09); }
+.hidden-list { max-height: 180px; }
+
+@media (max-width: 860px) {
+  /* 명단 업로드 라벨은 모바일에서도 전체 표시 (한 줄 유지 확인 후 적용) */
+  .btn-label.btn-label-import { display: inline; }
+  .btn-label-import-short { display: none; }
+  .match-strip {
+    width: 100%;
+    min-height: 36px;
+    padding: 3px 6px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .match-row { gap: 4px; }
+  .match-row-quarters { gap: 6px; }
+  .match-tools { gap: 4px; }
+  /* 390px 이하: 날짜 입력이 눌려 '12/13/202'로 잘리고 달력 아이콘이 숫자를 덮던 문제(#21).
+     좁은 화면에서는 '12.13'만 보여주고, 투명한 날짜 입력을 그 위에 겹쳐 탭하면 달력이 열린다. */
+  .match-date-field { width: 84px; flex: 0 0 auto; }
+  .match-date {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    padding: 0;
+    border: 0;
+  }
+  .match-date-short {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 4px 2px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #eef3f8;
+    font-size: 11.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  .field-counter { padding: 4px 8px; }
+  .counter-suffix { display: none; }
+  /* 모바일: 상대팀 이름이 1줄의 남는 폭을 다 쓴다 (예전 72px 고정 → 이름이 잘리던 문제) */
+  .match-opp { padding: 4px 6px; max-width: none; }
+  .quarter-chip { padding: 4px 6px; }
+  .match-total { display: inline-flex; align-items: baseline; gap: 2px; font-size: 10.5px; }
+  .match-total strong { font-size: 12.5px; }
+  .pitch-area { justify-content: flex-start; }
+  .pitch-area .pitch-frame {
+    width: min(100%, calc((100cqh - 72px) * 680 / 540));
+  }
+  /* 기록 영역 세로 스크롤은 벤치 컨테이너가 맡는다. 말 위에서는 touch-action: none
+     이라 드래그가 우선하고, 기록 영역·빈 곳에서 끌면 세로 스크롤된다. */
+  .bench {
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .record-panel { touch-action: pan-y; }
+  .record-table tbody th { max-width: 92px; }
+}
+@media (max-width: 374px) {
+  /* 아주 좁으면 상단 바가 접히지 않게 짧은 라벨로 되돌린다 */
+  .btn-label.btn-label-import { display: none; }
+  .btn-label-import-short { display: inline; }
+  .match-date-field { width: 76px; }
+  .quarter-chip { padding: 4px 5px; }
+}
+
+/* ================= 풋살 모드 (3팀 배정 · 6쿼터 · 전적) ================= */
+.futsal-chip {
+  border-color: rgba(20, 184, 166, 0.45);
+  color: #7fe6d3;
+}
+.futsal-chip.on {
+  background: linear-gradient(180deg, #14b8a6, #0f766e);
+  border-color: rgba(127, 230, 211, 0.9);
+  color: #04211d;
+}
+
+.futsal {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.futsal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+}
+.futsal-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.futsal-title h2 {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.futsal-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.futsal-head-actions {
+  display: flex;
+  gap: 6px;
+}
+.futsal-random {
+  background: linear-gradient(180deg, rgba(20, 184, 166, 0.28), rgba(15, 118, 110, 0.35));
+  border-color: rgba(127, 230, 211, 0.45);
+  color: #d7fff8;
+}
+
+.futsal-teams {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  flex: 0 0 auto;
+}
+.futsal-team {
+  display: flex;
+  flex-direction: column;
+  min-height: 132px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  overflow: hidden;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.futsal-team.drop-hover {
+  border-color: rgba(127, 230, 211, 0.75);
+  background: rgba(20, 184, 166, 0.14);
+}
+.futsal-team-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+}
+.futsal-team-badge,
+.futsal-badge-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #06211c;
+  font-style: normal;
+}
+.futsal-badge-A { background: #60a5fa; }
+.futsal-badge-B { background: #fbbf24; }
+.futsal-badge-C { background: #5eead4; }
+.futsal-team-name {
+  color: var(--text);
+}
+.futsal-team-count {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+.futsal-token-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+  padding: 9px;
+  min-height: 66px;
+}
+.futsal-token-grid .token {
+  --token-size: clamp(38px, 3.8vmin, 46px);
+}
+.futsal-empty {
+  font-size: 11px;
+  color: #5b6b7d;
+  align-self: center;
+}
+
+.futsal-rounds {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.futsal-round-chip {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: #c9d6e4;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.futsal-round-chip .futsal-round-name {
+  font-weight: 700;
+  color: var(--muted);
+}
+.futsal-round-chip strong {
+  font-size: 12px;
+  color: #e6eef7;
+}
+.futsal-round-chip.on {
+  background: linear-gradient(180deg, rgba(47, 111, 240, 0.9), rgba(29, 78, 216, 0.9));
+  border-color: rgba(133, 173, 255, 0.85);
+  color: #fff;
+}
+.futsal-round-chip.on .futsal-round-name {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.futsal-panel {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.futsal-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.futsal-panel-head h3 {
+  font-size: 13px;
+  font-weight: 800;
+}
+.futsal-pairing {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.futsal-pairing select {
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+}
+.futsal-scoreboard {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.futsal-score {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+.futsal-score-team {
+  font-size: 12px;
+  font-weight: 800;
+}
+.futsal-team-A .futsal-score-team { color: #93c5fd; }
+.futsal-team-B .futsal-score-team { color: #fcd34d; }
+.futsal-team-C .futsal-score-team { color: #5eead4; }
+.futsal-score-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.futsal-score-num {
+  min-width: 26px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 800;
+}
+.futsal-vs {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.futsal-stats {
+  display: flex;
+  flex-direction: column;
+}
+.futsal-stats-head,
+.futsal-stat-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 86px 86px;
+  align-items: center;
+  gap: 6px;
+}
+.futsal-stats-head {
+  font-size: 11px;
+  color: var(--muted);
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.futsal-stats-head .col-ga {
+  text-align: center;
+}
+.futsal-stat-row {
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.futsal-stat-row .col-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.futsal-stat-row .col-ga {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.futsal-stat-row .col-ga em {
+  min-width: 18px;
+  text-align: center;
+  font-style: normal;
+  font-weight: 800;
+  color: var(--play-accent);
+}
+.futsal-empty-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 8px 0 2px;
+}
+
+.futsal-standings {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  padding: 10px 12px;
+}
+.futsal-standings-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.futsal-standings-head h3 {
+  font-size: 13px;
+  font-weight: 800;
+}
+.futsal-standings-head span {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.futsal-standings table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.futsal-standings th,
+.futsal-standings td {
+  padding: 4px 2px;
+  text-align: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.futsal-standings thead th {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.futsal-standings tbody th {
+  text-align: left;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.futsal-standings tr.is-first td strong {
+  color: var(--play-accent);
+}
+.futsal-standings-note {
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: #6b7c8f;
+}
+.futsal-drag-hint {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: #7fe6d3;
+}
+
+@media (max-width: 860px) {
+  .futsal-teams {
+    gap: 6px;
+  }
+  .futsal-team {
+    min-height: 108px;
+  }
+  .futsal-team-head {
+    padding: 5px 6px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .futsal-token-grid {
+    gap: 4px;
+    padding: 6px;
+  }
+  .futsal-token-grid .token {
+    --token-size: 34px;
+    font-size: 9.5px;
+  }
+  .futsal-stats-head,
+  .futsal-stat-row {
+    grid-template-columns: minmax(0, 1fr) 72px 72px;
+  }
+  .futsal-standings table {
+    font-size: 11px;
+  }
+  .futsal-score-num {
+    font-size: 17px;
+  }
+}
