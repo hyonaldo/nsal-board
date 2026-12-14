@@ -203,5 +203,6 @@ ONLY=import npm run test:regression   # 밴드 투표·일정 캡처 OCR
 - `master` 브랜치에 푸시하면 Vercel `nsal-board` 프로젝트가 자동으로 프로덕션 배포한다(https://nsal-board.vercel.app).
 - 다른 브랜치와 PR 은 미리보기(preview) 배포로 올라간다.
 - Vercel 프로젝트 설정 → Git 에서 저장소 `hyonaldo/nsal-board`, Production Branch `master` 로 연결되어 있다.
+- 푸시한 커밋이 그대로 배포됐는지는 `git rev-parse --short HEAD` 와 Vercel Deployments 목록의 커밋 SHA 를 비교해 확인한다.
 - 동기화는 Cloudflare Worker `nsal-board-sync` + KV 네임스페이스 하나(`NSAL_BOARD_KV`)를 쓴다.
   설정은 `worker/wrangler.jsonc`.
