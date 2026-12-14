@@ -14,6 +14,8 @@ export const MAX_PENDING_ITEMS = 50
 // 겹치면 Worker 가 429(KV write limit)를 돌려주고, 화면에는 '저장 횟수 초과'가 뜬다.
 // 그래서 KV 로 나가는 저장 요청은 최소 이 간격으로 벌려 보낸다(1초 + 왕복 여유).
 export const WRITE_MIN_INTERVAL_MS = 1100
+// 시계가 뒤로 점프해도 저장이 멈추지 않도록 두는 대기 상한(ms).
+export const WRITE_MAX_WAIT_MS = 5000
 // 연타를 한 번의 저장으로 묶기 위해, 첫 저장만 잠깐 미룬다.
 export const SYNC_COALESCE_MS = 200
 // Worker 가 한 요청에서 받는 증감 연산 상한(MAX_OPS=100)보다 조금 작게 잡는다.
@@ -26,13 +28,20 @@ export function retryDelay(retries) {
 }
 
 // 마지막 저장 요청 뒤 다음 저장까지 남은 대기 시간(ms). 한 번도 보내지 않았으면 0.
-export function nextWriteWait(lastWriteAt, now = Date.now(), minInterval = WRITE_MIN_INTERVAL_MS) {
+// 기기 시계가 뒤로 크게 점프해도 저장이 멈추지 않게 대기는 WRITE_MAX_WAIT_MS 로 자른다.
+export function nextWriteWait(
+  lastWriteAt,
+  now = Date.now(),
+  minInterval = WRITE_MIN_INTERVAL_MS,
+  maxWait = WRITE_MAX_WAIT_MS,
+) {
   const last = Number(lastWriteAt)
   if (!Number.isFinite(last) || last <= 0) return 0
   const interval = Number(minInterval)
   const gap = Number.isFinite(interval) && interval > 0 ? interval : 0
   const remaining = last + gap - Number(now)
-  return remaining > 0 ? Math.ceil(remaining) : 0
+  if (remaining <= 0) return 0
+  return Math.min(Math.ceil(remaining), Math.max(0, Number(maxWait) || 0) || Math.ceil(remaining))
 }
 
 function isPlainObject(value) {

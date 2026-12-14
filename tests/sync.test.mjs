@@ -6,6 +6,7 @@ import {
   PENDING_QUEUE_KEY,
   REMOTE_HOLD_MS,
   SYNC_COALESCE_MS,
+  WRITE_MAX_WAIT_MS,
   WRITE_MIN_INTERVAL_MS,
   canMergePending,
   composePatch,
@@ -129,6 +130,14 @@ check('방금 저장했으면 1초가 지날 때까지 기다린다', () => {
   assert.equal(nextWriteWait(now, now + WRITE_MIN_INTERVAL_MS), 0)
   // 1초가 지난 뒤에는 기다리지 않는다 (연타가 아니라면 저장이 늦어지지 않는다)
   assert.equal(nextWriteWait(now, now + 5000), 0)
+})
+
+check('기기 시계가 뒤로 점프해도 대기는 상한을 넘지 않는다', () => {
+  const now = 1000000
+  // 마지막 저장 시각이 한 시간 뒤(시계가 뒤로 점프한 상황)여도 저장이 멈추지 않는다
+  const wait = nextWriteWait(now + 3600 * 1000, now)
+  assert.equal(wait, WRITE_MAX_WAIT_MS)
+  assert(WRITE_MAX_WAIT_MS <= 10000, String(WRITE_MAX_WAIT_MS))
 })
 
 check('연타 저장 시각을 재현: 연속 요청 간격이 항상 1초 이상', () => {
