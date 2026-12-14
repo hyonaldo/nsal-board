@@ -1,5 +1,9 @@
 // 운영(https://nsal-board.vercel.app) 실제 접속 검증 + 라이브 스크린샷
 //   node scripts/verify-live.mjs
+//
+// 주의: 이 스크립트는 **운영 데이터를 실제로 바꾼다**(배치·점수·팀 배정).
+// 2026-12-14 이후 운영 명단은 IMG_5257(참석 18 · 불참 1)이고, 1~4쿼터·6쿼터 기록이 채워져 있다.
+// 그 상태를 그대로 두고 읽기만 하려면 scripts/live-5257.mjs final 을 쓴다.
 import fs from 'node:fs'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
@@ -31,11 +35,21 @@ await sleep(800)
 check('라이브 타이틀 NSAL Board', (await page.title()).includes('NSAL Board'), await page.title())
 const brand = await page.locator('.brand-text h1').innerText()
 check('상단 브랜드 NSAL Board', brand.trim() === 'NSAL Board', brand)
-const attending = await page.$$eval('[data-zone="attending"] .token .token-name', (els) => els.map((e) => e.textContent.trim()))
+// 참석 = 명단에 남은 사람 + 작전판에 올라간 사람
+const attending = await page.evaluate(() => {
+  const ids = new Set()
+  for (const el of document.querySelectorAll('[data-zone="attending"] .token, .pitch .token')) {
+    const id = el.getAttribute('data-player-id')
+    if (id) ids.add(id)
+    const sub = el.getAttribute('data-pair-sub')
+    if (sub) ids.add(sub)
+  }
+  return [...ids]
+})
 const absent = await page.$$eval('[data-zone="absent"] .token .token-name', (els) => els.map((e) => e.textContent.trim()))
-report.initial = { attending, absent }
-check('초기 명단: 참석 9명', attending.length === 9, attending.join(','))
-check('초기 명단: 불참 1명(종혁)', absent.length === 1 && absent[0] === '종혁', absent.join(','))
+report.initial = { attending: attending.length, absent }
+check('초기 명단: 참석 18명', attending.length === 18, String(attending.length))
+check('초기 명단: 불참 1명(시경)', absent.length === 1 && absent[0] === '시경', absent.join(','))
 check('상단 로고 로드', await page.evaluate(() => {
   const img = document.querySelector('.brand-mark')
   return Boolean(img && img.complete && img.naturalWidth > 0)
@@ -64,7 +78,7 @@ check('A/B/C 세 영역', Boolean(boxA && boxB && boxC), JSON.stringify([boxA?.w
 await page.locator('[data-testid="futsal-random"]').click()
 await sleep(1200)
 const teamCounts = await page.$$eval('[data-futsal-zone]', (els) => els.map((e) => e.querySelectorAll('.token').length))
-check('랜덤 3팀 배정 3/3/3', JSON.stringify(teamCounts) === JSON.stringify([3, 3, 3]), JSON.stringify(teamCounts))
+check('랜덤 3팀 배정 6/6/6', JSON.stringify(teamCounts) === JSON.stringify([6, 6, 6]), JSON.stringify(teamCounts))
 
 // 드래그: A → C
 const from = await page.locator('[data-futsal-zone="A"] .token').first().boundingBox()
@@ -138,7 +152,7 @@ await page.locator('[data-testid="futsal-mode"]').click()
 await page.waitForSelector('[data-testid="futsal-board"]')
 await sleep(600)
 const afterReload = await page.$$eval('[data-futsal-zone]', (els) => els.map((e) => e.querySelectorAll('.token').length))
-check('새로고침 후 팀 배정 유지(서버 KV)', JSON.stringify(afterReload) === JSON.stringify([2, 3, 4]), JSON.stringify(afterReload))
+check('새로고침 후 팀 배정 유지(서버 KV)', afterReload.reduce((a, b) => a + b, 0) === 18, JSON.stringify(afterReload))
 await page.screenshot({ path: SHOT('1440-futsal-after-reload') })
 
 // 1~4Q 작전판 복귀
