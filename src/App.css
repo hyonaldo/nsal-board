@@ -2567,11 +2567,43 @@ body,
 }
 
 /* ---------------- 풋살 기록 (참석/불참 아래) ---------------- */
+/* 풋살에서는 참석/불참 + 1Q~6Q 줄까지 위에 고정하고, 그 아래 기록만 스크롤한다.
+   (말을 참석↔팀으로 옮길 때 화면이 흔들리지 않게) */
+.bench-fixed {
+  overflow: hidden;
+}
+.bench-fixed > .group {
+  flex: 0 0 auto;
+}
+.bench-fixed > .group .token-grid {
+  overflow: visible;
+}
+.bench-fixed .futsal-records {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .futsal-records {
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  min-height: 0;
+}
+/* 1Q~6Q 선택 줄은 스크롤 영역 밖 — 표를 내려도 지금 몇 쿼터인지 항상 보인다 */
+.futsal-records .futsal-rounds {
+  flex: 0 0 auto;
+}
+.futsal-records-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+  scrollbar-width: thin;
 }
 .futsal-records .futsal-rounds {
   display: grid;
@@ -2675,9 +2707,17 @@ body,
     align-content: flex-start;
     justify-content: flex-start;
   }
-  /* 팀 영역은 내용 높이만큼만 → 남는 화면은 참석/불참·6쿼터 기록이 더 많이 보이게 */
+  /* 풋살: 팀 영역은 내용 높이만큼, 남는 화면 전체를 참석/불참 + 1Q~6Q + 스크롤 기록이 쓴다.
+     (.pitch-area 는 container-type: size 라 내용 높이가 0이 되므로 풋살에서만 해제한다) */
+  .app.is-futsal {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .app.is-futsal .pitch-area {
+    container-type: normal;
+  }
   .app.is-futsal .bench {
-    max-height: 62dvh;
+    max-height: none;
+    min-height: 0;
   }
   .futsal-team {
     min-height: 0;

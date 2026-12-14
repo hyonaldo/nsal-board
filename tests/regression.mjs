@@ -3002,6 +3002,57 @@ async function futsalLayoutTests(browser) {
   check('6쿼터 캐러셀·기록이 참석/불참 아래에 있음', Boolean(records && records.inBench && records.afterAbsent && !records.inPitch), JSON.stringify(records))
   check('캐러셀·대진·전적 모두 그 자리에', Boolean(records?.hasRounds && records?.hasPanel && records?.hasStandings), JSON.stringify(records))
 
+  // 4-1) 참석/불참 + 1Q~6Q 줄은 고정, 그 아래 기록만 스크롤 (2026-12-14 지시)
+  const fixed = await page.evaluate(() => {
+    const bench = document.querySelector('.bench')
+    const chips = document.querySelector('.futsal-rounds')
+    const sc = document.querySelector('[data-testid="futsal-records-scroll"]')
+    const att = document.querySelector('[data-zone="attending"]')
+    const absent = document.querySelector('[data-zone="absent"]')
+    return {
+      benchFixed: bench.classList.contains('bench-fixed'),
+      benchScroll: bench.scrollHeight - bench.clientHeight,
+      chipsInScroll: Boolean(sc && sc.contains(chips)),
+      scrollOverflow: sc ? getComputedStyle(sc).overflowY : '',
+      scrollable: sc ? sc.scrollHeight > sc.clientHeight : false,
+      scrollH: sc ? sc.clientHeight : 0,
+      attTop: Math.round(att.getBoundingClientRect().top),
+      chipsTop: Math.round(chips.getBoundingClientRect().top),
+      chipsBottom: Math.round(chips.getBoundingClientRect().bottom),
+      absentBottom: Math.round(absent.getBoundingClientRect().bottom),
+      vh: window.innerHeight,
+    }
+  })
+  check('참석/불참·1Q~6Q 가 고정 영역 (명단 패널은 스크롤되지 않음)',
+    fixed.benchFixed && fixed.benchScroll <= 1, JSON.stringify(fixed))
+  check('1Q~6Q 줄은 스크롤 영역 밖 (헤더로 남음)', !fixed.chipsInScroll, JSON.stringify(fixed))
+  check('그 아래 기록만 스크롤 (overflow-y auto)',
+    fixed.scrollOverflow === 'auto' && fixed.scrollable && fixed.scrollH > 120, JSON.stringify(fixed))
+  check('고정 순서: 참석/불참 → 1Q~6Q', fixed.chipsTop >= fixed.absentBottom - 1 && fixed.chipsBottom < fixed.vh, JSON.stringify(fixed))
+
+  const scrolled = await page.evaluate(async () => {
+    const sc = document.querySelector('[data-testid="futsal-records-scroll"]')
+    const chips = document.querySelector('.futsal-rounds')
+    const att = document.querySelector('[data-zone="attending"]')
+    const before = {
+      chips: Math.round(chips.getBoundingClientRect().top),
+      att: Math.round(att.getBoundingClientRect().top),
+    }
+    sc.scrollTop = sc.scrollHeight
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    return {
+      before,
+      after: { chips: Math.round(chips.getBoundingClientRect().top), att: Math.round(att.getBoundingClientRect().top) },
+      scrollTop: sc.scrollTop,
+      scrollH: sc.clientHeight,
+      content: sc.scrollHeight,
+    }
+  })
+  check('기록을 끝까지 내려도 1Q~6Q 줄·참석 영역이 제자리', scrolled.scrollTop > 0 &&
+    scrolled.after.chips === scrolled.before.chips && scrolled.after.att === scrolled.before.att,
+    JSON.stringify(scrolled))
+  await page.evaluate(() => { const sc = document.querySelector('[data-testid="futsal-records-scroll"]'); sc.scrollTop = 0 })
+
   // 5) 팀별 말 색 (A/B/C 연한 색, 참석 기본 파랑과 다름)
   const colors = await page.evaluate(() => {
     const bg = (el) => (el ? getComputedStyle(el).backgroundImage : '')
@@ -3023,7 +3074,21 @@ async function futsalLayoutTests(browser) {
 
   // 팀 → 참석으로 내리면 기본 파랑으로 돌아온다
   const aId = await page.$$eval('[data-futsal-zone="A"] .token', (els) => els[0].getAttribute('data-player-id'))
+  const posBeforeDrag = await page.evaluate(() => ({
+    chips: Math.round(document.querySelector('.futsal-rounds').getBoundingClientRect().top),
+    att: Math.round(document.querySelector('[data-zone="attending"]').getBoundingClientRect().top),
+    bench: Math.round(document.querySelector('.bench').getBoundingClientRect().top),
+    cards: [...document.querySelectorAll('[data-futsal-zone]')].map((c) => Math.round(c.getBoundingClientRect().top)),
+  }))
   await dragTo(page, `[data-futsal-zone="A"] [data-player-id="${aId}"]`, await zoneCenter(page, 'attending'))
+  const posAfterDrag = await page.evaluate(() => ({
+    chips: Math.round(document.querySelector('.futsal-rounds').getBoundingClientRect().top),
+    att: Math.round(document.querySelector('[data-zone="attending"]').getBoundingClientRect().top),
+    bench: Math.round(document.querySelector('.bench').getBoundingClientRect().top),
+    cards: [...document.querySelectorAll('[data-futsal-zone]')].map((c) => Math.round(c.getBoundingClientRect().top)),
+  }))
+  check('말을 팀→참석으로 옮겨도 고정 영역이 흔들리지 않음',
+    JSON.stringify(posBeforeDrag) === JSON.stringify(posAfterDrag), `${JSON.stringify(posBeforeDrag)} → ${JSON.stringify(posAfterDrag)}`)
   const back = await page.evaluate((id) => {
     const el = document.querySelector(`[data-zone="attending"] [data-player-id="${id}"]`)
     return el ? { bg: getComputedStyle(el).backgroundImage, cls: el.className } : null
@@ -3079,6 +3144,32 @@ async function futsalLayoutTests(browser) {
   check('모바일: 3팀 영역이 참석/불참 위 (고정)', m.cards.every((b) => b <= m.benchTop + 1), JSON.stringify(m))
   check('모바일: 가로 넘침 없음', !m.overflowX)
   check('모바일: 6쿼터·기록은 참석/불참 아래', m.afterAbsent)
+  const mFixed = await mobile.page.evaluate(async () => {
+    const bench = document.querySelector('.bench')
+    const chips = document.querySelector('.futsal-rounds')
+    const sc = document.querySelector('[data-testid="futsal-records-scroll"]')
+    const before = Math.round(chips.getBoundingClientRect().top)
+    sc.scrollTop = sc.scrollHeight
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    return {
+      benchScroll: bench.scrollHeight - bench.clientHeight,
+      chipsInScroll: sc.contains(chips),
+      scrollH: sc.clientHeight,
+      content: sc.scrollHeight,
+      scrollTop: sc.scrollTop,
+      chipsBefore: before,
+      chipsAfter: Math.round(chips.getBoundingClientRect().top),
+      chipsBottom: Math.round(chips.getBoundingClientRect().bottom),
+      vh: window.innerHeight,
+    }
+  })
+  check('모바일: 참석/불참+1Q~6Q 고정, 아래만 스크롤',
+    mFixed.benchScroll <= 1 && !mFixed.chipsInScroll && mFixed.scrollH >= 120 && mFixed.content > mFixed.scrollH,
+    JSON.stringify(mFixed))
+  check('모바일: 기록 스크롤해도 1Q~6Q 줄 제자리·화면 안',
+    mFixed.scrollTop > 0 && mFixed.chipsAfter === mFixed.chipsBefore && mFixed.chipsBottom < mFixed.vh,
+    JSON.stringify(mFixed))
+  await mobile.page.evaluate(() => { const sc = document.querySelector('[data-testid="futsal-records-scroll"]'); sc.scrollTop = 0 })
   check('모바일: 랜덤 버튼은 상단 줄에', m.randInStrip)
   check('모바일: 페이지 에러 없음', mobile.state.pageErrors.length === 0, mobile.state.pageErrors.join(' | '))
   await mobile.context.close()

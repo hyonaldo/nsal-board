@@ -140,6 +140,8 @@ export function FutsalRecords({ players, futsal, round, onRound, onScore, onStat
         })}
       </div>
 
+      {/* 1Q~6Q 줄은 여기서 고정(헤더) — 아래 기록 표만 스크롤된다 */}
+      <div className="futsal-records-scroll" data-testid="futsal-records-scroll">
       <div className="futsal-panel">
         <div className="futsal-panel-head">
           <h3>{round + 1}쿼터 대진</h3>
@@ -271,6 +273,7 @@ export function FutsalRecords({ players, futsal, round, onRound, onScore, onStat
         <p className="futsal-standings-note">
           점수가 0:0 인 쿼터는 경기 수에 넣지 않습니다. 골·어시 기록이 있으면 0:0 무승부로 집계됩니다.
         </p>
+      </div>
       </div>
     </div>
   )

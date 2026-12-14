@@ -1937,6 +1937,7 @@ export default function App() {
       </main>
 
       <Bench
+        fixed={viewMode === 'futsal'}
         zones={zoneRefs}
         players={players}
         totals={totals}

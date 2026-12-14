@@ -119,12 +119,46 @@ const metrics = await page.evaluate(() => {
 })
 console.log(JSON.stringify(metrics, null, 1))
 
+const scrollInfo = async () => page.evaluate(() => {
+  const sc = document.querySelector('[data-testid="futsal-records-scroll"]')
+  const chips = document.querySelector('.futsal-rounds')
+  const bench = document.querySelector('.bench')
+  const att = document.querySelector('[data-zone="attending"]')
+  return {
+    scrollH: sc ? sc.clientHeight : null,
+    scrollContent: sc ? sc.scrollHeight : null,
+    chipsTop: chips ? Math.round(chips.getBoundingClientRect().top) : null,
+    chipsBottom: chips ? Math.round(chips.getBoundingClientRect().bottom) : null,
+    benchScroll: bench.scrollHeight - bench.clientHeight,
+    attH: att ? Math.round(att.getBoundingClientRect().height) : null,
+    vh: window.innerHeight,
+  }
+})
+const scrollBefore = await scrollInfo()
+await page.evaluate(() => { const sc = document.querySelector('[data-testid="futsal-records-scroll"]'); sc.scrollTop = sc.scrollHeight })
+await page.waitForTimeout(300)
+const scrollAfter = await scrollInfo()
+const scrolled = await page.evaluate(() => document.querySelector('[data-testid="futsal-records-scroll"]').scrollTop)
+console.log('desktop scroll', JSON.stringify({ scrollBefore, scrollAfter, scrolled }))
+await page.screenshot({ path: `${OUT}/local-1440-futsal-scrolled.png` })
+await page.evaluate(() => { const sc = document.querySelector('[data-testid="futsal-records-scroll"]'); sc.scrollTop = 0 })
+
 await page.setViewportSize({ width: 390, height: 844 })
 await page.waitForTimeout(1500)
 const before = await page.evaluate(() => { const g = document.querySelector('[data-zone="attending"]'); const b = document.querySelector('.bench'); return { att: Math.round(g.getBoundingClientRect().top), bench: Math.round(b.getBoundingClientRect().top), h: Math.round(b.getBoundingClientRect().height) } })
 await page.screenshot({ path: `${OUT}/local-390-futsal-18.png` })
 const after = await page.evaluate(() => { const g = document.querySelector('[data-zone="attending"]'); const b = document.querySelector('.bench'); return { att: Math.round(g.getBoundingClientRect().top), bench: Math.round(b.getBoundingClientRect().top), h: Math.round(b.getBoundingClientRect().height) } })
 console.log('before', JSON.stringify(before), 'after', JSON.stringify(after))
+await page.evaluate(() => { const sc = document.querySelector('[data-testid="futsal-records-scroll"]'); sc.scrollTop = sc.scrollHeight })
+await page.waitForTimeout(300)
+const m390scroll = await page.evaluate(() => {
+  const sc = document.querySelector('[data-testid="futsal-records-scroll"]')
+  const chips = document.querySelector('.futsal-rounds')
+  return { scrollH: sc.clientHeight, content: sc.scrollHeight, top: sc.scrollTop, chipsBottom: Math.round(chips.getBoundingClientRect().bottom), vh: window.innerHeight }
+})
+await page.screenshot({ path: `${OUT}/local-390-futsal-scrolled.png` })
+console.log('mobile scroll', JSON.stringify(m390scroll))
+await page.evaluate(() => { const sc = document.querySelector('[data-testid="futsal-records-scroll"]'); sc.scrollTop = 0 })
 const metrics390 = await page.evaluate(() => {
   const f = document.querySelector('.futsal')
   const t0 = document.querySelector('[data-futsal-zone="A"]')

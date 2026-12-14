@@ -100,6 +100,8 @@ export default function Bench({
   orderEdit = false,
   onToggleOrderEdit = null,
   loading = false,
+  // fixed: 참석/불참을 스크롤시키지 않고 제자리에 고정한다 (풋살 모드 — 말을 빼고 넣을 때 화면이 흔들리지 않게)
+  fixed = false,
   children,
 }) {
   const bench = (group) => players.filter((p) => !p.pos && p.group === group)
@@ -125,7 +127,7 @@ export default function Bench({
 
   return (
     <aside
-      className="bench"
+      className={`bench ${fixed ? 'bench-fixed' : ''}`}
       aria-label="선수 명단"
       data-loading={loading ? 'true' : undefined}
       aria-busy={loading ? 'true' : undefined}
