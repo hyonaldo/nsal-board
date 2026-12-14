@@ -862,7 +862,7 @@ export async function buildFutsalImageBlob(match, roster, futsal) {
   ctx.textAlign = 'left'
   ctx.fillText('NSAL Board · 풋살 3팀 배정', pad, H - 22)
   ctx.textAlign = 'right'
-  ctx.fillText(stamp().replace('-', ' '), W - pad, H - 22)
+  ctx.fillText(dateLabel(), W - pad, H - 22)
   ctx.textAlign = 'left'
 
   return new Promise((resolve, reject) => {
