@@ -19,6 +19,7 @@ export default function ShareDialog({
   players,
   mode = 'board',
   futsal = null,
+  canUsePitch = true,
   onClose,
   showToast,
 }) {
@@ -149,7 +150,7 @@ export default function ShareDialog({
             ✕
           </button>
         </header>
-        {!isFutsal && (
+        {!isFutsal && canUsePitch && (
           <label className="share-toggle">
             <input
               type="checkbox"

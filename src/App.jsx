@@ -1894,7 +1894,6 @@ export default function App() {
         />
         {viewMode === 'futsal' ? (
           <FutsalBoard
-            match={match}
             roster={roster}
             players={players}
             futsal={futsal}
@@ -2030,6 +2029,7 @@ export default function App() {
           players={players}
           mode={shareMode}
           futsal={futsal}
+          canUsePitch={viewMode === 'board'}
           onClose={() => setShareOpen(false)}
           showToast={showToast}
         />

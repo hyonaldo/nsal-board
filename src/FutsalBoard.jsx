@@ -48,7 +48,6 @@ function ScoreBox({ team, score, onScore }) {
 }
 
 export default function FutsalBoard({
-  match,
   roster,
   players,
   futsal,
