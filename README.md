@@ -219,3 +219,6 @@ ONLY=import npm run test:regression   # 밴드 투표·일정 캡처 OCR
 - 푸시한 커밋이 그대로 배포됐는지는 `git rev-parse --short HEAD` 와 Vercel Deployments 목록의 커밋 SHA 를 비교해 확인한다.
 - 동기화는 Cloudflare Worker `nsal-board-sync` + KV 네임스페이스 하나(`NSAL_BOARD_KV`)를 쓴다.
   설정은 `worker/wrangler.jsonc`.
+- KV 는 같은 키에 1초에 1회만 쓸 수 있다. 화면은 연타 조작을 한 항목으로 묶고(0.2초),
+  저장 요청을 최소 1.1초 간격으로 벌려 보내 429(`KV write limit exceeded`)를 막는다
+  (`src/sync.js` 의 `WRITE_MIN_INTERVAL_MS` · `enqueueCoalesced`).

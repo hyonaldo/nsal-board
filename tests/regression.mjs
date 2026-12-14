@@ -298,6 +298,21 @@ async function toastText(page) {
   return (await t.count()) ? (await t.first().innerText()).trim() : ''
 }
 
+// 저장이 서버까지 도달할 때까지 기다린다.
+// Cloudflare KV 는 같은 키에 1초에 1회만 쓸 수 있어, 연달아 조작하면 저장이 조금 늦게 따라온다.
+// (연타를 한 번에 묶으려 첫 저장을 0.2초 미루므로, 배지만 보면 기다리지 못하고 지나친다)
+async function settleSync(page, timeout = 20000) {
+  const started = Date.now()
+  while (Date.now() - started < timeout) {
+    const [pending, badge] = await Promise.all([
+      page.evaluate(() => localStorage.getItem('nsal-board-pending-v1')),
+      page.locator('.sync-badge').getAttribute('data-sync'),
+    ])
+    if (!pending && badge === 'synced') return
+    await sleep(100)
+  }
+}
+
 async function desktopTests(browser) {
   console.log('\n== 데스크톱 (1280x900) ==')
   const { context, page, state } = await makePage(browser, {
@@ -341,8 +356,10 @@ async function desktopTests(browser) {
   check('참석 → 작전판 배치', await exists(page, pitchToken('a1')))
 
   // 작전판 내 이동
+  await settleSync(page)
   const before = state.puts.at(-1)?.players?.find((p) => p.id === 'a1')?.pos
   await dragTo(page, pitchToken('a1'), await pitchPoint(page, 65, 80), { verticalFirst: 10 })
+  await settleSync(page)
   const after = state.puts.at(-1)?.players?.find((p) => p.id === 'a1')?.pos
   check(
     '작전판 내 위치 이동 (pos 저장, y 풀코트 기준 50~100)',
@@ -444,7 +461,7 @@ async function desktopTests(browser) {
   const row = page.locator('.roster-list li', { hasText: '새선수' })
   await row.getByRole('button', { name: '이름' }).click()
   await page.getByLabel('새선수 새 이름').fill('바뀐이름')
-  await page.getByRole('button', { name: '저장' }).click()
+  await page.getByRole('button', { name: '저장', exact: true }).click()
   await sleep(300)
   check('이름 변경', await page.locator('.roster-list li', { hasText: '바뀐이름' }).count() === 1)
   await page.locator('.roster-list li', { hasText: '바뀐이름' }).getByRole('button', { name: '삭제' }).click()
@@ -476,6 +493,7 @@ async function desktopTests(browser) {
   check('⋯ 필드 비우기', (await page.locator('.pitch .token-on-pitch').count()) === 0)
 
   // 동기화 저장 내용 검증
+  await settleSync(page)
   const lastPut = state.puts.at(-1)
   check(
     '동기화: PUT으로 상태 저장 (players 배열, pos 범위)',
@@ -617,6 +635,7 @@ async function legacyTests(browser) {
   check('예전 불참 좌표 정리 (작전판에 없음)', await exists(page, zoneToken('absent', 'old2')) && !(await exists(page, pitchToken('old2'))))
   check('예전 상대진영(y<50) 말 하프라인 안쪽 정리', await exists(page, pitchToken('old3')))
   await sleep(600)
+  await settleSync(page)
   const migratedRoster = state.store.roster?.find((x) => x.id === 'old1')
   const migratedMatch = [...state.store.matches.values()][0]?.match
   check('마이그레이션: 명단+오늘 경기 생성 (용병 변환·참석 순서)',
@@ -781,10 +800,12 @@ async function syncRetryTests(browser) {
   await page.waitForSelector('[data-zone="attending"] .token')
 
   await dragTo(page, zoneToken('attending', 'a1'), await zoneCenter(page, 'absent'))
-  await sleep(600)
+  // KV 초당 1회 제한 때문에 저장이 1초 간격으로 나간다 — 실패 배지가 뜰 때까지 기다린다
+  await page.locator('.sync-badge[data-sync="error"]').waitFor({ timeout: 8000 }).catch(() => {})
   const errBadge = await page.locator('.sync-badge[data-sync="error"]').count()
   check('저장 실패 시 오류 배지', errBadge > 0, `badge=${errBadge}`)
-  await sleep(6000)
+  // 첫 두 번 실패 뒤 재시도(2.5s·3.75s 간격)로 세 번째에 성공한다
+  await page.locator('.sync-badge[data-sync="synced"]').waitFor({ timeout: 20000 }).catch(() => {})
   const badgeAfter = await page.locator('.sync-badge[data-sync="synced"]').count()
   check('자동 재시도로 저장 성공 → 동기화 배지', badgeAfter === 1 && state.ok > 0, `badge=${badgeAfter} puts=${state.puts} ok=${state.ok}`)
   check('재시도 중에도 화면 조작 유지', await exists(page, zoneToken('absent', 'a1')))
@@ -855,6 +876,7 @@ async function recordTests(browser) {
   await sleep(400)
   const chip1 = await page.locator('.quarter-chip').first().innerText()
   check('골 합계 = 우리 점수 자동 연동 (자책 포함 3:1)', chip1.includes('3:1'), chip1)
+  await settleSync(page)
   const statOps = state.patches.flatMap((p) => p.ops || []).filter((o) => o.type === 'stat')
   check('골/어시는 증감 연산으로 전송', statOps.length >= 4 && statOps.every((o) => o.delta === 1), JSON.stringify(statOps))
 
@@ -1096,6 +1118,7 @@ async function recordSyncTests(browser) {
   await row.getByRole('button', { name: '가선수 어시 더하기' }).click()
   await page.getByRole('button', { name: '상대 점수 더하기' }).click()
   await sleep(900)
+  await settleSync(page)
   const m = serverMatch()
   check('골/어시/상대점수가 서버에 저장됨',
     m?.quarters?.[0]?.stats?.a1?.g === 1 && m.quarters[0].stats.a1.a === 1 && m.quarters[0].opponentScore === 1,
@@ -1214,6 +1237,7 @@ async function issue16RapidPlacement(browser) {
   await sleep(4200)
   const stillPlaced = await page.locator('.pitch .token-on-pitch').count()
   check('#16 폴링 뒤에도 12명 유지', stillPlaced === 12, `작전판 ${stillPlaced}명`)
+  await settleSync(page)
   const serverPositions = state.store.matches.get(todayKey())?.match?.quarters?.[0]?.positions || {}
   check('#16 서버에도 12명 좌표 저장', Object.keys(serverPositions).length === 12,
     `서버 ${Object.keys(serverPositions).length}명`)
@@ -1335,6 +1359,7 @@ async function issue19RetryAndRestore(browser) {
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.waitForSelector('.pitch')
   await sleep(1800)
+  await settleSync(page)
   const m = state.store.matches.get(todayKey())?.match
   check('#19 새로고침 뒤 미전송 골이 서버에 저장됨', m?.quarters?.[0]?.stats?.__own__?.g === 1,
     JSON.stringify(m?.quarters?.[0]?.stats || null))
@@ -1684,6 +1709,7 @@ async function featureOrderAndColor(browser) {
   await sleep(700)
   check('완료 클릭 시 편집 모드 종료',
     (await editBtn.getAttribute('aria-pressed')) === 'false')
+  await settleSync(page)
   const attendance = state.store.matches.get(date)?.match?.attendance || {}
   const serverOrder = Object.entries(attendance)
     .sort((a, b) => a[1] - b[1])
@@ -2213,6 +2239,7 @@ async function featurePairTests(browser) {
     const playSub = await playCell(page, '상민')
     check(`${label}: 기록 표 출전 0.5Q (두 선수)`,
       playBase === '0.5Q' && playSub === '0.5Q', `${playBase} / ${playSub}`)
+    await settleSync(page)
     check(`${label}: 서버 저장(pairs) · 두 선수 좌표가 같은 자리`,
       JSON.stringify(await storedPairs(page, state)) === JSON.stringify([[['base', 'sub']], [], [], []]),
       JSON.stringify(await storedPairs(page, state)))
@@ -2251,6 +2278,7 @@ async function featurePairTests(browser) {
     // 짧은 드래그 = 페어 통째로 이동
     await dragPairTo(page, '.pitch [data-pair="true"]', await pitchPoint(page, 30, 55))
     await sleep(450)
+    await settleSync(page)
     const moved = state.store.matches.get(todayKey()).match.quarters[0]
     check(`${label}: 페어 통째로 이동 (두 선수 좌표 동일·한 자리)`,
       JSON.stringify(moved.pairs) === JSON.stringify([['base', 'sub']]) &&
@@ -2698,6 +2726,7 @@ async function futsalTests(browser) {
   check('랜덤 배정: 9명 → 3/3/3', JSON.stringify(c1.map((x) => x[1])) === JSON.stringify([3, 3, 3]), JSON.stringify(c1))
   const assignedIds = await page.$$eval('[data-futsal-zone] .token', (els) => els.map((e) => e.getAttribute('data-player-id')))
   check('랜덤 배정: 중복·누락 없음', new Set(assignedIds).size === 9 && assignedIds.length === 9, assignedIds.join(','))
+  await settleSync(page)
   const teamPatch = [...state.patches].reverse().find((p) => p.patch?.futsal)
   check('팀 배정이 서버로 저장(PATCH futsal)', Boolean(teamPatch?.patch?.futsal?.teams), JSON.stringify(teamPatch?.patch?.futsal?.teams || {}))
 
@@ -2781,6 +2810,7 @@ async function futsalTests(browser) {
   const gVal = await page.locator(`[data-testid="futsal-g-${statId}"]`).innerText()
   const aVal = await page.locator(`[data-testid="futsal-a-${statId}"]`).innerText()
   check('골 2 · 어시 1 기록', gVal.trim() === '2' && aVal.trim() === '1', `${gVal}/${aVal}`)
+  await settleSync(page)
   const statPatch = [...state.patches].reverse().find((p) => p.patch?.futsal?.rounds)
   check('골/어시가 서버로 저장', Boolean(statPatch?.patch?.futsal?.rounds?.some((r) => Object.keys(r.stats || {}).length)), JSON.stringify(statPatch?.patch?.futsal?.rounds?.[0]?.stats || {}))
 
@@ -3404,6 +3434,71 @@ async function futsalBenchExpandTests(browser) {
   }
 }
 
+// KV 초당 1회 쓰기 제한: 연타해도 저장 요청이 1초 안에 겹치지 않아야 한다(429 방지)
+async function kvRateLimitTests(browser) {
+  console.log('\n== KV 초당 1회 쓰기 제한 (연타 429 방지) ==')
+  const { context, page, state } = await makePage(browser, {
+    viewport: { width: 1280, height: 900 },
+    seed: seedPlayers(),
+  })
+  const date = todayKey()
+  // 실제 Worker 처럼 '같은 키에 1초 안에 두 번 쓰면 429'로 거절하는 서버를 흉내 낸다.
+  const writes = []
+  const lastByKey = new Map()
+  const overlaps = []
+  await page.route(/nsal-board-sync\.hunsu-omok\.workers\.dev/, async (route) => {
+    const req = route.request()
+    if (req.method() === 'GET') return route.fallback()
+    const key = new URL(req.url()).pathname
+    const at = Date.now()
+    const previous = lastByKey.get(key)
+    writes.push({ key, at, method: req.method() })
+    if (previous !== undefined && at - previous < 1000) {
+      overlaps.push({ key, gap: at - previous })
+      return route.fulfill({
+        status: 429,
+        contentType: 'application/json',
+        body: '{"error":"KV write limit exceeded"}',
+      })
+    }
+    lastByKey.set(key, at)
+    return route.fallback()
+  })
+
+  // 연타: 자책/미기록 골 +1 을 6번 연달아 누른다
+  const goalBtn = page.getByRole('button', { name: '자책/미기록 골 더하기' })
+  for (let i = 0; i < 6; i += 1) {
+    await goalBtn.click()
+    await sleep(60)
+  }
+  await settleSync(page)
+  check('KV 연타: 같은 키 저장이 1초 안에 겹치지 않음', overlaps.length === 0, JSON.stringify(overlaps.slice(0, 3)))
+  check('KV 연타: 배지가 저장 횟수 초과(429)로 가지 않음',
+    (await page.locator('.sync-badge[data-sync="quota"]').count()) === 0,
+    await page.locator('.sync-badge').innerText())
+  const matchAfterBurst = state.store.matches.get(date)?.match
+  check('KV 연타: 6번 모두 서버에 반영(증감 병합)',
+    matchAfterBurst?.quarters?.[0]?.stats?.__own__?.g === 6,
+    JSON.stringify(matchAfterBurst?.quarters?.[0]?.stats || null))
+
+  // 한 박자 쉬었다가 또 누른다 — 앞 저장과 1초 이상 벌어져 있어야 한다
+  const matchWritesBefore = writes.filter((w) => w.key === `/v2/match/${date}`).length
+  await goalBtn.click()
+  await settleSync(page)
+  const matchWrites = writes.filter((w) => w.key === `/v2/match/${date}`)
+  check('KV 연타: 저장 요청이 같은 키에 실제로 여러 번 나감(검증 의미 있음)',
+    matchWrites.length > matchWritesBefore && writes.length >= 3,
+    JSON.stringify(writes.map((w) => w.key)))
+  check('KV 연타: 두 번째 저장도 1초 이상 간격',
+    matchWrites.length >= 2 && matchWrites.every((w, i) => i === 0 || w.at - matchWrites[i - 1].at >= 1000),
+    JSON.stringify(matchWrites.map((w) => w.at)))
+  const finalMatch = state.store.matches.get(date)?.match
+  check('KV 연타: 마지막 저장까지 반영', finalMatch?.quarters?.[0]?.stats?.__own__?.g === 7,
+    JSON.stringify(finalMatch?.quarters?.[0]?.stats || null))
+  check('KV 연타: 페이지 에러 없음', state.pageErrors.length === 0, state.pageErrors.join(' | '))
+  await context.close()
+}
+
 // ONLY=import 처럼 한 묶음만 돌려 디버깅할 수 있다 (배포 전에는 비워두고 전부 실행)
 const ONLY = process.env.ONLY || ''
 const run = (name) => !ONLY || ONLY === name
@@ -3420,6 +3515,7 @@ try {
   if (run('arrival')) await seasonArrivalTests(browser)
   if (run('scroll')) await mobileScrollTests(browser)
   if (run('issues')) await issueTests(browser)
+  if (run('kvlimit')) await kvRateLimitTests(browser)
   if (run('pair')) await featurePairTests(browser)
   if (run('gk')) await featureGkBenchDrop(browser)
   if (run('pairall')) await featurePairAllQuarters(browser)

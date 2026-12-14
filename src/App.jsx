@@ -59,6 +59,9 @@ import {
 import {
   PENDING_QUEUE_KEY,
   REMOTE_HOLD_MS,
+  SYNC_COALESCE_MS,
+  enqueueCoalesced,
+  nextWriteWait,
   parsePending,
   retryDelay,
   serializePending,
@@ -225,6 +228,10 @@ export default function App() {
   const queueRef = useRef([])
   const processingRef = useRef(false)
   const retryTimerRef = useRef(0)
+  // 연타를 한 번의 저장으로 묶는 타이머
+  const coalesceTimerRef = useRef(0)
+  // 마지막 KV 저장 요청 시각 — 다음 저장까지 최소 간격(WRITE_MIN_INTERVAL_MS)을 벌린다.
+  const lastWriteAtRef = useRef(0)
   const toastTimerRef = useRef(0)
   const landedTimerRef = useRef(0)
   const menuRef = useRef(null)
@@ -334,6 +341,19 @@ export default function App() {
   }, [])
 
   // ---- 동기화 큐: 패치/증감 연산 + 명단 + 레거시 /state 병행 저장 ----
+  // KV 저장 요청은 최소 간격(WRITE_MIN_INTERVAL_MS)으로 벌려 보낸다.
+  // Cloudflare KV 는 같은 키에 1초에 1회만 쓸 수 있어, 연타로 요청이 겹치면 429가 난다.
+  const writeKv = useCallback(async (url, init) => {
+    const wait = nextWriteWait(lastWriteAtRef.current, Date.now())
+    if (wait > 0) await new Promise((resolve) => window.setTimeout(resolve, wait))
+    try {
+      return await fetch(url, init)
+    } finally {
+      // 응답을 받은 시각을 기준으로 재서, 서버가 실제로 쓴 시점끼리도 1초 이상 벌어진다.
+      lastWriteAtRef.current = Date.now()
+    }
+  }, [])
+
   const processQueue = useCallback(async () => {
     if (processingRef.current) return
     processingRef.current = true
@@ -341,10 +361,13 @@ export default function App() {
     try {
       while (queueRef.current.length) {
         const mut = queueRef.current[0]
+        // 이 항목은 이제 보낸다 — 뒤에 들어오는 변경은 새 항목으로 쌓는다(중복 mutationId 방지).
+        mut.sending = true
+        mut.attempted = true
         setSyncStatus('saving')
         try {
           if (!mut.matchDone && (mut.patch || mut.ops?.length) && v2AvailableRef.current !== false) {
-            const res = await fetch(`${API_BASE}/v2/match/${mut.date}`, {
+            const res = await writeKv(`${API_BASE}/v2/match/${mut.date}`, {
               method: 'PATCH',
               headers: { 'Content-Type': 'application/json' },
               // patch가 null이면 아예 빼고 보낸다 (Worker가 null patch를 400으로 거부했음)
@@ -389,7 +412,7 @@ export default function App() {
           mut.matchDone = true
 
           if (!mut.rosterDone && mut.roster && v2AvailableRef.current !== false) {
-            let res = await fetch(`${API_BASE}/v2/roster`, {
+            let res = await writeKv(`${API_BASE}/v2/roster`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ roster: mut.roster, baseVersion: rosterVersionRef.current }),
@@ -400,7 +423,7 @@ export default function App() {
               const conflict = await res.json()
               rosterVersionRef.current = conflict.version || 0
               // 다른 기기 변경 위에 로컬 명단을 다시 얹어 한 번 재시도
-              res = await fetch(`${API_BASE}/v2/roster`, {
+              res = await writeKv(`${API_BASE}/v2/roster`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ roster: mut.roster, baseVersion: rosterVersionRef.current }),
@@ -418,7 +441,7 @@ export default function App() {
           mut.rosterDone = true
 
           if (!mut.legacyDone) {
-            const res = await fetch(SYNC_API_URL, {
+            const res = await writeKv(SYNC_API_URL, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ players: mut.players }),
@@ -430,9 +453,11 @@ export default function App() {
             }
           }
           mut.legacyDone = true
+          mut.sending = false
           queueRef.current.shift()
           savePendingQueue(queueRef.current)
         } catch (err) {
+          mut.sending = false
           // 서버가 요청 자체를 거부한 경우(400 등)는 다시 보내도 실패한다.
           // 이 변경만 건너뛰고 뒤에 쌓인 변경은 계속 저장해 동기화가 멈추지 않게 한다.
           if (err && err.permanent) {
@@ -449,7 +474,10 @@ export default function App() {
           savePendingQueue(queueRef.current)
           setSyncStatus(err && err.status === 429 ? 'quota' : 'error')
           window.clearTimeout(retryTimerRef.current)
-          retryTimerRef.current = window.setTimeout(() => void processQueue(), retryDelay(mut.retries))
+          retryTimerRef.current = window.setTimeout(() => {
+            retryTimerRef.current = 0
+            void processQueue()
+          }, retryDelay(mut.retries))
           return
         }
       }
@@ -458,7 +486,7 @@ export default function App() {
     } finally {
       processingRef.current = false
     }
-  }, [applyState, showToast])
+  }, [applyState, showToast, writeKv])
 
   useEffect(() => {
     const onOnline = () => {
@@ -471,9 +499,18 @@ export default function App() {
 
   const enqueue = useCallback(
     (mut) => {
-      queueRef.current.push({ id: makeId(), retries: 0, ...mut })
+      // 아직 보내지 않은 같은 날짜 항목이 있으면 거기에 합쳐, 연타가 여러 번의 KV 쓰기로
+      // 번지지 않게 한다(같은 키에 1초 안에 두 번 쓰면 429).
+      queueRef.current = enqueueCoalesced(queueRef.current, mut, makeId)
       savePendingQueue(queueRef.current)
-      void processQueue()
+      if (processingRef.current) return
+      // 연타를 한 번의 저장으로 묶을 수 있게 첫 저장만 잠깐 미룬다.
+      window.clearTimeout(coalesceTimerRef.current)
+      coalesceTimerRef.current = window.setTimeout(() => {
+        // 재시도(백오프) 대기 중이면 그 타이머가 보낸다.
+        if (retryTimerRef.current) return
+        void processQueue()
+      }, SYNC_COALESCE_MS)
     },
     [processQueue],
   )
@@ -746,7 +783,7 @@ export default function App() {
       const nextRoster = rosterData.roster ? normalizeRoster(rosterData.roster) : migrated.roster
       const nextMatch = matchData.match ? normalizeMatch(matchData.match, today) : migrated.match
       if (!rosterData.roster) {
-        const res = await fetch(`${API_BASE}/v2/roster`, {
+        const res = await writeKv(`${API_BASE}/v2/roster`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ roster: nextRoster, baseVersion: 0 }),
@@ -754,7 +791,7 @@ export default function App() {
         if (res.ok) rosterVersionRef.current = (await res.json()).version || 1
       }
       if (!matchData.match) {
-        const res = await fetch(`${API_BASE}/v2/match/${today}`, {
+        const res = await writeKv(`${API_BASE}/v2/match/${today}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ match: nextMatch, baseVersion: 0 }),
@@ -785,7 +822,7 @@ export default function App() {
       }
       setSyncStatus('error')
     }
-  }, [adoptServer])
+  }, [adoptServer, writeKv])
 
   // 미뤄둔 원격 변경을 지금 반영한다(편집이 멈췄거나 화면을 옮길 때).
   const flushPendingRemote = useCallback(() => {

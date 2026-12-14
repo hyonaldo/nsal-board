@@ -76,6 +76,8 @@ export async function rosterImportTests(browser, ctx) {
   check('명단에 없던 새 회원은 새 말로 추가(불참, 성 빼고)', newMember.includes('새회'), newMember.join(','))
   const allNames = await page.$$eval('.bench .token', (els) => els.map((e) => e.textContent.trim()))
   check('미참여 인원은 명단에 넣지 않음', !allNames.includes('아무개') && !allNames.includes('김아무개'), allNames.join(','))
+  // KV 초당 1회 제한 때문에 저장이 조금 늦게 도달한다 — 저장이 끝날 때까지 기다린다
+  await page.locator('.sync-badge[data-sync="synced"]').waitFor({ timeout: 15000 }).catch(() => {})
   const putAfterImport = JSON.parse(JSON.stringify(state.puts.at(-1) || {}))
   check('반영 결과 서버 저장(PUT)도 발생', Array.isArray(putAfterImport.players) && putAfterImport.players.length > 0)
 
