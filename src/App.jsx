@@ -530,6 +530,12 @@ export default function App() {
   // ---- 풋살 모드 ----
   // 풋살 상태는 match.futsal 에만 쓴다(1~4Q 11:11 작전판과 섞이지 않는다).
   const futsal = useMemo(() => match.futsal || emptyFutsal(), [match])
+  // 풋살 참석 명단 = 아직 팀에 들어가지 않은 참석자(대기 자리).
+  // 11:11 필드(pos)는 풋살 화면에 없으므로 참석에서 빼지 않는다(2026-12-14 피드백).
+  const futsalTeamIds = useMemo(
+    () => new Set(FUTSAL_TEAMS.flatMap((t) => futsal.teams?.[t] || [])),
+    [futsal],
+  )
 
   // 풋살 변경 공통 경로: 명단/경기에 반영하고 동기화 큐에 넣는다(되돌리기 포함).
   const commitFutsal = useCallback(
@@ -1938,6 +1944,8 @@ export default function App() {
 
       <Bench
         fixed={viewMode === 'futsal'}
+        teamIds={viewMode === 'futsal' ? futsalTeamIds : null}
+        teamCount={futsalTeamIds.size}
         zones={zoneRefs}
         players={players}
         totals={totals}

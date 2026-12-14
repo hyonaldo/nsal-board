@@ -2568,9 +2568,13 @@ body,
 
 /* ---------------- 풋살 기록 (참석/불참 아래) ---------------- */
 /* 풋살에서는 참석/불참 + 1Q~6Q 줄까지 위에 고정하고, 그 아래 기록만 스크롤한다.
-   (말을 참석↔팀으로 옮길 때 화면이 흔들리지 않게) */
+   (말을 참석↔팀으로 옮길 때 화면이 흔들리지 않게)
+   단, '고정'은 캐러셀·내부 스크롤을 두지 말라는 뜻 — 안에 말이 차면 박스 높이가 그만큼 커진다.
+   자료가 화면보다 길어질 때만(아주 낮은 화면) 명단 패널 전체가 스크롤된다. */
 .bench-fixed {
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .bench-fixed > .group {
   flex: 0 0 auto;
@@ -2581,6 +2585,10 @@ body,
 .bench-fixed .futsal-records {
   flex: 1 1 auto;
   min-height: 0;
+}
+/* 1Q~6Q 표는 화면이 좁아도 최소 120px 높이를 남긴다 */
+.bench-fixed .futsal-records-scroll {
+  min-height: 120px;
 }
 
 .futsal-records {

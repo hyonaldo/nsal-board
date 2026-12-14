@@ -2909,8 +2909,11 @@ async function futsalLayoutTests(browser) {
 
   await page.locator('[data-testid="futsal-mode"]').click()
   await page.waitForSelector('[data-testid="futsal-board"]')
-
-  // 1) vs 상대팀 자리에 랜덤/이미지 버튼, 별도 '풋살 3팀' 줄 없음
+  // 팀 배정 전 참석 말의 기본 색(파랑) — 배정 뒤에는 참석이 '대기 자리'라 비므로 미리 잰다
+  const benchColorEarly = await page.evaluate(() => {
+    const t = document.querySelector('[data-zone="attending"] .token')
+    return t ? getComputedStyle(t).backgroundImage : ''
+  })
   check('풋살: vs·상대팀 입력 숨김', !(await exists(page, '.match-opp')) && !(await exists(page, '.match-vs')))
   const bar = await page.evaluate(() => {
     const strip = document.querySelector('.match-strip')
@@ -3054,17 +3057,17 @@ async function futsalLayoutTests(browser) {
   await page.evaluate(() => { const sc = document.querySelector('[data-testid="futsal-records-scroll"]'); sc.scrollTop = 0 })
 
   // 5) 팀별 말 색 (A/B/C 연한 색, 참석 기본 파랑과 다름)
-  const colors = await page.evaluate(() => {
+  const colors = await page.evaluate((benchBg) => {
     const bg = (el) => (el ? getComputedStyle(el).backgroundImage : '')
     const teamTok = (t) => document.querySelector(`[data-futsal-zone="${t}"] .token`)
     return {
-      bench: bg(document.querySelector('[data-zone="attending"] .token')),
+      bench: benchBg,
       a: bg(teamTok('A')),
       b: bg(teamTok('B')),
       c: bg(teamTok('C')),
       classes: ['A', 'B', 'C'].map((t) => teamTok(t)?.className || ''),
     }
-  })
+  }, benchColorEarly)
   check('A·B·C 말 색이 서로 다름', colors.a !== colors.b && colors.b !== colors.c && colors.a !== colors.c,
     JSON.stringify([colors.a.slice(0, 40), colors.b.slice(0, 40), colors.c.slice(0, 40)]))
   check('팀 말 색이 참석 기본(파랑)과 다름', colors.a !== colors.bench && Boolean(colors.bench))
@@ -3087,8 +3090,28 @@ async function futsalLayoutTests(browser) {
     bench: Math.round(document.querySelector('.bench').getBoundingClientRect().top),
     cards: [...document.querySelectorAll('[data-futsal-zone]')].map((c) => Math.round(c.getBoundingClientRect().top)),
   }))
-  check('말을 팀→참석으로 옮겨도 고정 영역이 흔들리지 않음',
-    JSON.stringify(posBeforeDrag) === JSON.stringify(posAfterDrag), `${JSON.stringify(posBeforeDrag)} → ${JSON.stringify(posAfterDrag)}`)
+  check('말을 팀→참석으로 옮겨도 위 영역(팀·참석)이 흔들리지 않고, 참석 박스만 그만큼 커짐',
+    posAfterDrag.bench === posBeforeDrag.bench &&
+      posAfterDrag.att === posBeforeDrag.att &&
+      JSON.stringify(posAfterDrag.cards) === JSON.stringify(posBeforeDrag.cards) &&
+      posAfterDrag.chips >= posBeforeDrag.chips,
+    `${JSON.stringify(posBeforeDrag)} → ${JSON.stringify(posAfterDrag)}`)
+  const grown = await page.evaluate((id) => {
+    const zone = document.querySelector('[data-zone="attending"]')
+    const tok = zone ? zone.querySelector(`[data-player-id="${id}"]`) : null
+    if (!tok) return null
+    const zr = zone.getBoundingClientRect()
+    const tr = tok.getBoundingClientRect()
+    return {
+      inside: tr.top >= zr.top - 1 && tr.bottom <= zr.bottom + 1 && tr.left >= zr.left - 1 && tr.right <= zr.right + 1,
+      zoneH: Math.round(zr.height),
+      tokenH: Math.round(tr.height),
+      badge: zone.querySelector('.badge')?.textContent.replace(/\s+/g, ' ').trim(),
+    }
+  }, aId)
+  check('참석으로 내린 말이 박스 안에 잘리지 않고 다 보임', Boolean(grown && grown.inside && grown.zoneH >= grown.tokenH),
+    JSON.stringify(grown))
+  check('참석 머리글에 팀 인원·전체 참석 인원 표시', /팀\s*17\s*·\s*18명/.test(grown?.badge || ''), String(grown?.badge))
   const back = await page.evaluate((id) => {
     const el = document.querySelector(`[data-zone="attending"] [data-player-id="${id}"]`)
     return el ? { bg: getComputedStyle(el).backgroundImage, cls: el.className } : null
@@ -3175,6 +3198,212 @@ async function futsalLayoutTests(browser) {
   await mobile.context.close()
 }
 
+// ---------------------------------------------------------------------------
+// 참석/불참 박스 자동 확장 (2026-12-14 피드백)
+//  사용자: "참석 불참 영역 고정이라는게 캐러샐이나 스크롤 하지 말란 거였지,
+//           그 안에 사람말이 찰때 영역이 커져야지. 지금은 모발에선 참석/불참 영역 한줄 고정이라서
+//           사람말이 짤려 다안보여."
+//  · 박스 높이는 내용만큼 커지고(max-height·overflow hidden·내부 캐러셀 없음), 말은 1px도 잘리지 않는다.
+//  · 라이브에서 참석에 6명(13~18번)만 보인 진짜 원인: 11:11 필드(pos)에 있는 12명을 참석에서 빼고 있었다.
+//    → 풋살에서는 참석 = '아직 팀에 안 들어간 참석자'(대기 자리). pos 로는 빼지 않는다.
+//  · 1Q~6Q 줄은 그대로 아래 기록 표의 고정 헤더, 아래 기록만 스크롤된다.
+// ---------------------------------------------------------------------------
+const ABSENT_MANY = ['시경', '상우', '민수', '재현', '기훈', '태윤', '주혁', '민호', '동혁', '석현']
+
+function expandSeed({ absent = 1, field = 11, pair = true } = {}) {
+  const list = NSAL18.map((name, i) => ({ id: `ns${i}`, name, group: 'attending', guest: false, pos: null }))
+  for (let i = 0; i < absent; i += 1) {
+    list.push({ id: `ab${i}`, name: ABSENT_MANY[i % ABSENT_MANY.length], group: 'absent', guest: false, pos: null })
+  }
+  // 라이브와 같이 1Q 작전판에 11명 + 교체 페어 1쌍(12명)이 올라가 있는 상태
+  for (let i = 0; i < field; i += 1) list[i].pos = { x: 10 + (i % 5) * 18, y: 20 + Math.floor(i / 5) * 25 }
+  if (pair) list[field].pos = { x: 50, y: 80 }
+  return list
+}
+
+// 참석/불참 박스·기록 영역의 실제 기하를 잰다 (잘린 말이 있으면 이름을 모아 돌려준다)
+async function benchGeom(page) {
+  return page.evaluate(() => {
+    const rectOf = (el) => {
+      if (!el) return null
+      const r = el.getBoundingClientRect()
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom), h: Math.round(r.height), w: Math.round(r.width) }
+    }
+    const bench = document.querySelector('.bench')
+    const att = document.querySelector('[data-zone="attending"]')
+    const abs = document.querySelector('[data-zone="absent"]')
+    const chips = document.querySelector('.futsal-rounds')
+    const sc = document.querySelector('[data-testid="futsal-records-scroll"]')
+    const clipped = []
+    for (const zone of [att, abs]) {
+      if (!zone) continue
+      const zr = zone.getBoundingClientRect()
+      for (const tok of zone.querySelectorAll('.token')) {
+        const r = tok.getBoundingClientRect()
+        if (r.width < 1 || r.height < 1) clipped.push(`숨김:${tok.textContent.trim()}`)
+        else if (r.left < zr.left - 1 || r.right > zr.right + 1 || r.top < zr.top - 1 || r.bottom > zr.bottom + 1) {
+          clipped.push(`박스밖:${tok.textContent.trim()}`)
+        }
+      }
+    }
+    const gridOf = (z) => {
+      const g = z?.querySelector('.token-grid')
+      if (!g) return null
+      return {
+        h: Math.round(g.getBoundingClientRect().height),
+        scroll: g.scrollHeight - g.clientHeight,
+        tokens: g.querySelectorAll('.token').length,
+        tokenH: g.querySelector('.token') ? Math.round(g.querySelector('.token').getBoundingClientRect().height) : 0,
+      }
+    }
+    const chipsTop = chips ? Math.round(chips.getBoundingClientRect().top) : null
+    let chipsAfter = chipsTop
+    if (sc && chips) {
+      sc.scrollTop = sc.scrollHeight
+      chipsAfter = Math.round(chips.getBoundingClientRect().top)
+      sc.scrollTop = 0
+    }
+    return {
+      bench: rectOf(bench),
+      att: rectOf(att),
+      abs: rectOf(abs),
+      chips: rectOf(chips),
+      scroll: rectOf(sc),
+      benchScroll: bench ? bench.scrollHeight - bench.clientHeight : null,
+      scrollH: sc ? sc.clientHeight : null,
+      scrollContent: sc ? sc.scrollHeight : null,
+      chipsTop,
+      chipsAfter,
+      attGrid: gridOf(att),
+      absGrid: gridOf(abs),
+      badge: att?.querySelector('.badge')?.textContent.replace(/\s+/g, ' ').trim() || '',
+      attEmpty: att?.querySelector('.group-empty')?.textContent.trim() || null,
+      clipped,
+      overflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
+      tokens: [...(att?.querySelectorAll('.token') || [])].map((t) => t.textContent.trim()),
+    }
+  })
+}
+
+async function futsalBenchExpandTests(browser) {
+  console.log('\n== 참석/불참 박스 자동 확장 (모바일·데스크톱) ==')
+
+  // 1) 데스크톱 1440 — 11:11 필드에 12명이 올라가 있어도 풋살 참석에는 18명 전원
+  {
+    const { context, page, state } = await makePage(browser, {
+      viewport: { width: 1440, height: 900 },
+      seed: expandSeed({ absent: 3 }),
+    })
+    check('준비: 11:11 에는 필드 11(+교체 페어)만, 참석 명단은 6명',
+      (await page.$$eval('[data-zone="attending"] .token', (els) => els.length)) === 6)
+    await page.locator('[data-testid="futsal-mode"]').click()
+    await page.waitForSelector('[data-testid="futsal-board"]')
+    await sleep(300)
+    const g = await benchGeom(page)
+    check('풋살 참석: 필드(pos)에 있던 선수도 빠지지 않고 18명 전원',
+      g.attGrid.tokens === 18, `${g.attGrid.tokens}명 · badge=${g.badge}`)
+    check('참석 박스가 말이 찬 만큼 커짐 (한 줄 고정 아님)',
+      g.attGrid.h >= g.attGrid.tokenH * 2.5, JSON.stringify(g.attGrid))
+    check('참석 박스 안에 말이 1px도 잘리지 않음', g.clipped.length === 0, g.clipped.join(','))
+    check('참석 영역에 내부 스크롤 없음', g.attGrid.scroll <= 1, JSON.stringify(g.attGrid))
+    check('참석/불참 패널 자체는 스크롤되지 않음(1440)', g.benchScroll <= 1, JSON.stringify({ benchScroll: g.benchScroll }))
+    check('1Q~6Q 줄은 기록 스크롤 밖 고정 헤더', g.chipsTop === g.chipsAfter && g.chips && g.chips.bottom < 900,
+      JSON.stringify({ top: g.chipsTop, after: g.chipsAfter }))
+    check('아래 기록 표는 스크롤 가능', g.scrollH > 120, JSON.stringify({ scrollH: g.scrollH, content: g.scrollContent }))
+    check('데스크톱: 페이지 에러 없음', state.pageErrors.length === 0, state.pageErrors.join(' | '))
+    await context.close()
+  }
+
+  // 2) 모바일 390x844 — 참석 18 + 불참 10 (팀 배정 전)
+  {
+    const { context, page, state } = await makePage(browser, {
+      viewport: { width: 390, height: 844 },
+      seed: expandSeed({ absent: 10 }),
+      hasTouch: true,
+    })
+    await page.locator('[data-testid="futsal-mode"]').click()
+    await page.waitForSelector('[data-testid="futsal-board"]')
+    await sleep(300)
+    const g = await benchGeom(page)
+    check('모바일: 참석 18명 전부 표시', g.attGrid.tokens === 18, `${g.attGrid.tokens}명`)
+    check('모바일: 참석 박스 3줄 이상으로 자동 확장', g.attGrid.h >= g.attGrid.tokenH * 2.5, JSON.stringify(g.attGrid))
+    check('모바일: 불참 10명 전부 표시', g.absGrid.tokens === 10, `${g.absGrid.tokens}명`)
+    check('모바일: 불참 박스도 두 줄 이상으로 확장', g.absGrid.h > g.absGrid.tokenH * 1.5, JSON.stringify(g.absGrid))
+    check('모바일: 참석/불참 말이 1px도 잘리지 않음', g.clipped.length === 0, g.clipped.join(','))
+    check('모바일: 참석/불참+1Q~6Q 는 고정 (패널 스크롤 없음)', g.benchScroll <= 1, JSON.stringify({ benchScroll: g.benchScroll }))
+    check('모바일: 기록 영역은 최소 높이를 남기고 그 안에서 스크롤', g.scrollH >= 120 && g.scrollContent >= g.scrollH,
+      JSON.stringify({ scrollH: g.scrollH, content: g.scrollContent }))
+    check('모바일: 기록을 내려도 1Q~6Q 줄 제자리', g.chipsTop === g.chipsAfter && g.chips.bottom < 844,
+      JSON.stringify({ top: g.chipsTop, after: g.chipsAfter, bottom: g.chips?.bottom }))
+    check('모바일: 가로 넘침 없음', !g.overflowX)
+    check('모바일: 페이지 에러 없음', state.pageErrors.length === 0, state.pageErrors.join(' | '))
+    await context.close()
+  }
+
+  // 3) 모바일 — 팀 배정 뒤: 참석은 '대기'만, 팀에서 하나 내리면 그만큼 커진다
+  {
+    const { context, page, state } = await makePage(browser, {
+      viewport: { width: 390, height: 844 },
+      seed: expandSeed({ absent: 1 }),
+      hasTouch: true,
+    })
+    await page.locator('[data-testid="futsal-mode"]').click()
+    await page.waitForSelector('[data-testid="futsal-board"]')
+    await page.locator('[data-testid="futsal-random"]').click()
+    await page.waitForFunction(() => document.querySelectorAll('[data-futsal-zone] .token').length === 18, null, { timeout: 10000 }).catch(() => {})
+    await sleep(500)
+    const assigned = await benchGeom(page)
+    check('팀 배정 뒤 참석은 대기 자리라 비고, 머리글에 팀 18 · 18명',
+      assigned.attGrid.tokens === 0 && /팀\s*18\s*·\s*18명/.test(assigned.badge), JSON.stringify({ badge: assigned.badge, empty: assigned.attEmpty }))
+    check('팀 6/6/6 말이 팀 칸 안에 잘리지 않음', assigned.clipped.length === 0, assigned.clipped.join(','))
+    check('팀 배정 뒤에도 기록 표 스크롤·1Q~6Q 고정 유지',
+      assigned.scrollH >= 120 && assigned.chipsTop === assigned.chipsAfter && assigned.benchScroll <= 1,
+      JSON.stringify({ scrollH: assigned.scrollH, top: assigned.chipsTop, after: assigned.chipsAfter, benchScroll: assigned.benchScroll }))
+
+    const id = await page.$$eval('[data-futsal-zone="A"] .token', (els) => els[0].getAttribute('data-player-id'))
+    const from = await page.locator(`[data-futsal-zone="A"] [data-player-id="${id}"]`).boundingBox()
+    const to = await page.locator('[data-zone="attending"]').boundingBox()
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(from.x + from.width / 2, from.y + 40, { steps: 6 })
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 14 })
+    await page.mouse.up()
+    await sleep(500)
+    const one = await benchGeom(page)
+    check('팀 말을 참석으로 내리면 대기 1명으로 표시', one.attGrid.tokens === 1 && /팀\s*17\s*·\s*18명/.test(one.badge),
+      JSON.stringify({ tokens: one.attGrid.tokens, badge: one.badge }))
+    check('내린 말이 참석 박스 안에 잘리지 않고 다 보임',
+      one.clipped.length === 0 && one.attGrid.h >= one.attGrid.tokenH && one.attGrid.scroll <= 1,
+      JSON.stringify({ clipped: one.clipped, grid: one.attGrid }))
+    check('참석 박스가 그만큼 커지고 1Q~6Q 줄은 화면 안에 남음',
+      one.chips && one.chips.bottom < 844 && one.chipsTop === one.chipsAfter && one.benchScroll <= 1,
+      JSON.stringify({ chips: one.chips, after: one.chipsAfter, benchScroll: one.benchScroll }))
+    check('팀→참석 이동 뒤에도 기록 표 스크롤 유지', one.scrollH >= 120, JSON.stringify({ scrollH: one.scrollH }))
+    check('모바일 대기/배정: 페이지 에러 없음', state.pageErrors.length === 0, state.pageErrors.join(' | '))
+    await context.close()
+  }
+
+  // 4) 낮은 화면 390x667 — 참석 18 + 불참 10 에서도 말이 잘리지 않는다
+  {
+    const { context, page } = await makePage(browser, {
+      viewport: { width: 390, height: 667 },
+      seed: expandSeed({ absent: 10 }),
+      hasTouch: true,
+    })
+    await page.locator('[data-testid="futsal-mode"]').click()
+    await page.waitForSelector('[data-testid="futsal-board"]')
+    await sleep(300)
+    const g = await benchGeom(page)
+    check('낮은 화면: 참석 18 · 불참 10 말이 잘리지 않음', g.clipped.length === 0 && g.attGrid.tokens === 18 && g.absGrid.tokens === 10,
+      JSON.stringify({ clipped: g.clipped, att: g.attGrid.tokens, abs: g.absGrid.tokens }))
+    check('낮은 화면: 기록 표는 최소 높이를 남기고 스크롤', g.scrollH >= 100 && g.scrollContent >= g.scrollH,
+      JSON.stringify({ scrollH: g.scrollH, content: g.scrollContent }))
+    check('낮은 화면: 1Q~6Q 줄 제자리', g.chipsTop === g.chipsAfter && g.chips.bottom < 667,
+      JSON.stringify({ top: g.chipsTop, after: g.chipsAfter, bottom: g.chips && g.chips.bottom }))
+    await context.close()
+  }
+}
+
 // ONLY=import 처럼 한 묶음만 돌려 디버깅할 수 있다 (배포 전에는 비워두고 전부 실행)
 const ONLY = process.env.ONLY || ''
 const run = (name) => !ONLY || ONLY === name
@@ -3196,6 +3425,7 @@ try {
   if (run('pairall')) await featurePairAllQuarters(browser)
   if (run('futsal')) await futsalTests(browser)
   if (run('futsallayout')) await futsalLayoutTests(browser)
+  if (run('futsalbench')) await futsalBenchExpandTests(browser)
   if (run('import')) await rosterImportTests(browser, {
     check,
     makePage,

@@ -26,6 +26,7 @@ function Group({
   headerAction = null,
   loading = false,
   skeletonCount = 6,
+  counterLabel = '필드',
 }) {
   const hover = hoverZone === zoneKey
   const accepts = canAccept ? canAccept() : true
@@ -66,7 +67,7 @@ function Group({
           <span className="drop-chip">놓으면 {title}</span>
         ) : (
           <span className="badge">
-            {onField > 0 && <em>필드 {onField} · </em>}
+            {onField > 0 && <em>{counterLabel} {onField} · </em>}
             {total}명
           </span>
         )}
@@ -102,9 +103,22 @@ export default function Bench({
   loading = false,
   // fixed: 참석/불참을 스크롤시키지 않고 제자리에 고정한다 (풋살 모드 — 말을 빼고 넣을 때 화면이 흔들리지 않게)
   fixed = false,
+  // teamIds / teamCount: 풋살 모드에서 A·B·C 팀에 이미 들어간 선수.
+  //  풋살에서는 11:11 작전판(필드)이 안 보이므로 'pos 가 있는 선수'가 아니라
+  //  '팀에 아직 안 들어간 선수'가 참석 명단(대기 자리)이다. (2026-12-14 피드백: 참석에 사람이 다 보여야)
+  teamIds = null,
+  teamCount = 0,
   children,
 }) {
-  const bench = (group) => players.filter((p) => !p.pos && p.group === group)
+  const inTeam = (id) => Boolean(teamIds && teamIds.has(id))
+  // 풋살(고정) 모드의 참석은 '11:11 필드에 올라간 선수'를 빼지 않는다 — 필드 화면 자체가 없기 때문.
+  const futsalBench = fixed && Boolean(teamIds)
+  const bench = (group) =>
+    players.filter((p) => {
+      if (p.group !== group) return false
+      if (futsalBench) return group === GROUP.ABSENT ? !p.pos : !inTeam(p.id)
+      return !p.pos
+    })
   // 교체 페어 2명은 한 자리 — 위 카운터(필드 X / 11)와 같은 기준으로 센다
   const onField = (group) =>
     players.filter((p) => p.pos && p.group === group && p.pairRole !== 'sub').length
@@ -136,10 +150,11 @@ export default function Bench({
         zoneKey="attending"
         title="참석"
         dotClass="dot-attending"
-        emptyText="참석 명단이 비었습니다"
+        emptyText={fixed ? '모두 팀에 배정됐습니다 · 팀 말을 내리면 여기로' : '참석 명단이 비었습니다'}
         players={orderedAttending}
         total={totals.attending}
-        onField={onField(GROUP.ATTENDING)}
+        onField={fixed ? teamCount : onField(GROUP.ATTENDING)}
+        counterLabel={fixed ? '팀' : '필드'}
         zoneRef={zones.attending}
         dragging={dragging}
         hoverZone={hoverZone}
