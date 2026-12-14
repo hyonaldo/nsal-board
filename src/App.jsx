@@ -1738,11 +1738,20 @@ export default function App() {
         </div>
 
         <div className="status-strip">
-          <span className={`field-counter ${countClass}`} title="작전판에 올라간 선수 수">
-            <span className="counter-label">필드</span>
-            <strong className="counter-num">{onPitchCount}</strong>
-            <span className="counter-unit">/ {FIELD_TARGET}<span className="counter-suffix">명</span></span>
-          </span>
+          {viewMode === 'futsal' ? (
+            // 풋살 모드에서는 11:11 필드 인원 대신 참석 인원을 보여 준다
+            <span className="field-counter count-normal" title="오늘 참석 인원" data-testid="attending-counter">
+              <span className="counter-label">참석</span>
+              <strong className="counter-num">{totals.attending}</strong>
+              <span className="counter-unit"><span className="counter-suffix">명</span></span>
+            </span>
+          ) : (
+            <span className={`field-counter ${countClass}`} title="작전판에 올라간 선수 수">
+              <span className="counter-label">필드</span>
+              <strong className="counter-num">{onPitchCount}</strong>
+              <span className="counter-unit">/ {FIELD_TARGET}<span className="counter-suffix">명</span></span>
+            </span>
+          )}
           <button
             type="button"
             className={`sync-badge sync-${syncStatus}`}
