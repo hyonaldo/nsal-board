@@ -5,6 +5,7 @@ import {
   FUTSAL_CRACK_NAMES,
   FUTSAL_OLD_NAMES,
   FUTSAL_ROUNDS,
+  applyFutsalStat,
   emptyFutsal,
   futsalHasData,
   futsalTotals,
@@ -250,6 +251,51 @@ const tenNames = new Map([...NSAL18.slice(0, 9), '준석'].map((n, i) => [`t${i}
 const t10g = randomTeams([...tenNames.keys()], Math.random, (id) => tenNames.get(id))
 check('10명 → 4/3/3 유지', ['A', 'B', 'C'].map((t) => t10g[t].length).sort().join(',') === '3,3,4',
   JSON.stringify(t10g))
+
+console.log('== QA #1: 풋살 선수 골 → 팀 점수/전적 자동 합산 ==')
+let fGoal = emptyFutsal()
+fGoal = withTeam(fGoal, 'p1', 'A')
+fGoal = withTeam(fGoal, 'p2', 'B')
+// 1Q는 A vs B
+fGoal = applyFutsalStat(fGoal, 0, 'p1', 'g', 1)
+fGoal = applyFutsalStat(fGoal, 0, 'p1', 'g', 1)
+fGoal = applyFutsalStat(fGoal, 0, 'p2', 'g', 1)
+fGoal = applyFutsalStat(fGoal, 0, 'p1', 'a', 1) // 어시는 점수 안 바뀜
+check('A팀 선수 2골 → 1Q A 점수 자동 2', roundScore(fGoal.rounds[0], 'A') === 2)
+check('B팀 선수 1골 → 1Q B 점수 자동 1', roundScore(fGoal.rounds[0], 'B') === 1)
+const stGoal = standings(fGoal)
+check('A팀 전적 자동 반영: 1승 2득 1실 승점3',
+  stGoal.A.played === 1 && stGoal.A.win === 1 && stGoal.A.goalsFor === 2 && stGoal.A.goalsAgainst === 1 && stGoal.A.points === 3,
+  JSON.stringify(stGoal.A))
+check('B팀 전적 자동 반영: 1패 1득 2실 승점0',
+  stGoal.B.played === 1 && stGoal.B.loss === 1 && stGoal.B.goalsFor === 1 && stGoal.B.goalsAgainst === 2 && stGoal.B.points === 0,
+  JSON.stringify(stGoal.B))
+// 골 차감 시 팀 점수도 함께 감소
+fGoal = applyFutsalStat(fGoal, 0, 'p1', 'g', -1)
+check('골 -1 → A 점수 자동 1로 감소', roundScore(fGoal.rounds[0], 'A') === 1)
+const stDraw = standings(fGoal)
+check('1:1 동점 시 무승부(승점1)로 자동 갱신', stDraw.A.draw === 1 && stDraw.B.draw === 1 && stDraw.A.points === 1)
+
+console.log('== QA #5: 시즌 통계 풋살 출석 일관성 ==')
+const rosterQA5 = [
+  { id: 'f1', name: '풋살득점', guest: false, hidden: false },
+  { id: 'f2', name: '출석포함', guest: false, hidden: false },
+]
+const mQA5 = normalizeMatch({
+  date: '2026-05-01',
+  attendance: { f2: 1 },
+  futsal: {
+    teams: { A: ['f2'], B: [], C: [] },
+    rounds: [
+      { home: 'A', away: 'B', score: { A: 1, B: 0 }, stats: { f1: { g: 2, a: 0 }, f2: { g: 1, a: 0 } } },
+    ],
+  },
+})
+const statsQA5 = seasonStats([mQA5], rosterQA5)
+const rf1 = statsQA5.find((r) => r.id === 'f1')
+const rf2 = statsQA5.find((r) => r.id === 'f2')
+check('풋살 골만 있고 attendance에 없어도 출석 1로 일관 표시', rf1?.attended === 1 && rf1?.g === 2, JSON.stringify(rf1))
+check('이미 attendance에 있는 풋살 선수는 중복 집계 안 됨(출석 1)', rf2?.attended === 1 && rf2?.g === 1, JSON.stringify(rf2))
 
 console.log(`\n결과: ${passed} 통과, ${failed} 실패`)
 if (failures.length) console.log(`실패 항목:\n- ${failures.join('\n- ')}`)

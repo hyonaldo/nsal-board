@@ -220,6 +220,37 @@ export function setRoundPairing(round, home, away) {
   }
 }
 
+// 라운드 선수 골/어시 증감.
+// 골(g)이 바뀌고 그 선수가 이 라운드에 뛰는 팀(home/away) 소속이면 팀 점수도 함께 증감한다
+// (11:11 작전판처럼 선수 골이 팀 점수·A/B/C 전적에 자동 반영되도록).
+export function applyFutsalStat(futsal, roundIndex, id, field, delta) {
+  const base = normalizeFutsal(futsal)
+  if (field !== 'g' && field !== 'a') return base
+  const playerTeam = teamOf(base, id)
+  return {
+    ...base,
+    rounds: base.rounds.map((r, i) => {
+      if (i !== roundIndex) return r
+      const stats = { ...r.stats }
+      const cur = stats[id] || { g: 0, a: 0 }
+      const prevVal = cur[field] || 0
+      const value = clampInt(prevVal + delta, 0, 99)
+      const actualDelta = value - prevVal
+      const next = { ...cur, [field]: value }
+      if (next.g || next.a) stats[id] = next
+      else delete stats[id]
+      let score = r.score
+      if (field === 'g' && actualDelta !== 0 && playerTeam && teamPlays(r, playerTeam)) {
+        score = {
+          ...r.score,
+          [playerTeam]: clampInt(roundScore(r, playerTeam) + actualDelta, 0, 99),
+        }
+      }
+      return { ...r, score, stats }
+    }),
+  }
+}
+
 // A/B/C 전적표: 경기·승·무·패·득점·실점·승점
 export function standings(futsal) {
   const table = {}

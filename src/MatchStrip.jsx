@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { matchScore, quarterScore } from './record'
 
 // 작전판 상단 경기 정보: PC·모바일 모두 2줄
@@ -21,9 +21,27 @@ export default function MatchStrip({
   futsalCounts = null,
 }) {
   const [opp, setOpp] = useState(match.opponent)
+  const [dateDraft, setDateDraft] = useState(match.date)
+  const dateTypingRef = useRef(false)
   useEffect(() => setOpp(match.opponent), [match.opponent, match.date])
+  useEffect(() => {
+    setDateDraft(match.date)
+    dateTypingRef.current = false
+  }, [match.date])
   const total = matchScore(match)
   const futsal = mode === 'futsal'
+
+  const isCompleteDate = (v) => /^(19|20)\d{2}-\d{2}-\d{2}$/.test(String(v || ''))
+
+  const commitDate = (raw = dateDraft) => {
+    dateTypingRef.current = false
+    if (isCompleteDate(raw)) {
+      if (raw !== match.date) onDate(raw)
+      setDateDraft(raw)
+    } else {
+      setDateDraft(match.date)
+    }
+  }
 
   const commitOpponent = () => {
     const v = opp.trim().slice(0, 30)
@@ -43,9 +61,35 @@ export default function MatchStrip({
           <input
             type="date"
             className="match-date"
-            value={match.date}
+            value={dateDraft}
             aria-label="경기 날짜"
-            onChange={(e) => e.target.value && onDate(e.target.value)}
+            onClick={() => {
+              dateTypingRef.current = false
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                commitDate(e.currentTarget.value)
+                e.currentTarget.blur()
+                return
+              }
+              if (e.key === 'Escape') {
+                dateTypingRef.current = false
+                setDateDraft(match.date)
+                e.currentTarget.blur()
+                return
+              }
+              if (/^[0-9]$/.test(e.key) || e.key === 'Backspace' || e.key === 'Delete') {
+                dateTypingRef.current = true
+              }
+            }}
+            onChange={(e) => {
+              const v = e.target.value
+              setDateDraft(v)
+              if (!dateTypingRef.current && isCompleteDate(v) && v !== match.date) {
+                onDate(v)
+              }
+            }}
+            onBlur={(e) => commitDate(e.currentTarget.value)}
           />
         </div>
         {futsal ? (
