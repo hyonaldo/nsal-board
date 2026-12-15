@@ -48,6 +48,7 @@ import { buildImportPlan } from './rosterImport'
 import {
   FUTSAL_ROUNDS,
   FUTSAL_TEAMS,
+  applyFutsalStat,
   emptyFutsal,
   normalizeFutsal,
   randomTeams,
@@ -199,6 +200,7 @@ export default function App() {
   const [futsalRound, setFutsalRound] = useState(0)
   const [statsOpen, setStatsOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [confirmDialog, setConfirmDialog] = useState(null)
   const [landedId, setLandedId] = useState(null)
   // 교체 페어로 붙을 대상 말 (끝어오는 중 하이라이트 + 안내)
   const [pairTargetId, setPairTargetId] = useState(null)
@@ -646,19 +648,7 @@ export default function App() {
         showToast('이미 0이에요')
         return
       }
-      commitFutsal((f) => ({
-        ...f,
-        rounds: f.rounds.map((r, i) => {
-          if (i !== futsalRound) return r
-          const stats = { ...r.stats }
-          const cur2 = stats[id] || { g: 0, a: 0 }
-          const value = Math.max(0, Math.min(99, (cur2[field] || 0) + delta))
-          const next = { ...cur2, [field]: value }
-          if (next.g || next.a) stats[id] = next
-          else delete stats[id]
-          return { ...r, stats }
-        }),
-      }))
+      commitFutsal((f) => applyFutsalStat(f, futsalRound, id, field, delta))
     },
     [commitFutsal, futsal.rounds, futsalRound, showToast],
   )
@@ -1290,7 +1280,7 @@ export default function App() {
                   nextOrder.splice(idx, 0, current.id)
                   orderDraftRef.current = nextOrder
                   setOrderDraft(nextOrder)
-                  showToast(`✓ ${player.name} · 도착 순서 ${target.after ? '뒤' : '앞'}로 이동`)
+                  showToast(`✓ ${player.name} · 도착 순서 ${target.after ? '뒤로' : '앞으로'} 이동`)
                   markLanded(current.id, 10)
                   return
                 }
@@ -1594,25 +1584,36 @@ export default function App() {
   }
 
   const resetMatch = () => {
-    const ok = window.confirm(
-      `${matchRef.current.date} 경기의 출석·배치·점수·골/어시 기록을 모두 지웁니다. 되돌리기로 복구할 수 있어요. 계속할까요?`,
-    )
-    if (!ok) return
-    const nextMatch = emptyMatch(matchRef.current.date)
-    commitApp({
-      roster: rosterRef.current,
-      match: nextMatch,
-      quarter: 0,
-      players: playersFromMatch(rosterRef.current, nextMatch, 0),
+    const date = matchRef.current.date
+    setConfirmDialog({
+      title: '경기 초기화',
+      message: `${date} 경기의 출석·배치·점수·골/어시 기록을 모두 지웁니다. 되돌리기로 복구할 수 있어요. 계속할까요?`,
+      confirmLabel: '초기화',
+      danger: true,
+      onConfirm: () => {
+        const nextMatch = emptyMatch(matchRef.current.date)
+        commitApp({
+          roster: rosterRef.current,
+          match: nextMatch,
+          quarter: 0,
+          players: playersFromMatch(rosterRef.current, nextMatch, 0),
+        })
+        showToast('이 경기를 초기화했습니다')
+      },
     })
-    showToast('이 경기를 초기화했습니다')
   }
 
   const resetAll = () => {
-    const ok = window.confirm('명단을 처음 상태로 되돌립니다. 추가한 말은 숨김 처리됩니다. 계속할까요?')
-    if (!ok) return
-    commitPlayers(createInitialPlayers())
-    showToast('초기 명단으로 되돌렸습니다')
+    setConfirmDialog({
+      title: '초기 명단 복원',
+      message: '명단을 처음 상태로 되돌립니다. 추가한 말은 숨김 처리됩니다. 계속할까요?',
+      confirmLabel: '되돌리기',
+      danger: true,
+      onConfirm: () => {
+        commitPlayers(createInitialPlayers())
+        showToast('초기 명단으로 되돌렸습니다')
+      },
+    })
   }
 
   const addPlayer = (rawName, isGuest) => {
@@ -1664,12 +1665,16 @@ export default function App() {
 
   // 삭제 = 숨김(은퇴). 과거 경기 통계의 이름은 그대로 남는다.
   const deletePlayer = (player) => {
-    const ok = window.confirm(
-      `'${player.name}' 말을 명단에서 숨깁니다. 과거 기록은 남고, 선수 관리에서 복원할 수 있어요. 계속할까요?`,
-    )
-    if (!ok) return
-    commitPlayers((prev) => prev.filter((p) => p.id !== player.id))
-    showToast(`${player.name} 숨김 처리`)
+    setConfirmDialog({
+      title: '선수 숨김',
+      message: `'${player.name}' 말을 명단에서 숨깁니다. 과거 기록은 남고, 선수 관리에서 복원할 수 있어요. 계속할까요?`,
+      confirmLabel: '숨기기',
+      danger: true,
+      onConfirm: () => {
+        commitPlayers((prev) => prev.filter((p) => p.id !== player.id))
+        showToast(`${player.name} 숨김 처리`)
+      },
+    })
   }
 
   const restorePlayer = (hidden) => {
@@ -2114,6 +2119,58 @@ export default function App() {
           onClose={() => setStatsOpen(false)}
           showToast={showToast}
         />
+      )}
+
+      {confirmDialog && (
+        <div
+          className="modal-backdrop confirm-backdrop"
+          onPointerDown={(e) => e.target === e.currentTarget && setConfirmDialog(null)}
+        >
+          <div
+            className="modal confirm-modal"
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={confirmDialog.title}
+            data-testid="confirm-dialog"
+          >
+            <div className="modal-head">
+              <h2>{confirmDialog.title}</h2>
+              <button
+                type="button"
+                className="close-btn"
+                onClick={() => setConfirmDialog(null)}
+                aria-label="닫기"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="confirm-message" data-testid="confirm-message">
+              {confirmDialog.message}
+            </p>
+            <div className="confirm-actions">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setConfirmDialog(null)}
+                data-testid="confirm-cancel"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                className={`btn ${confirmDialog.danger ? 'btn-danger' : 'btn-primary'}`}
+                onClick={() => {
+                  const fn = confirmDialog.onConfirm
+                  setConfirmDialog(null)
+                  fn?.()
+                }}
+                data-testid="confirm-ok"
+              >
+                {confirmDialog.confirmLabel || '확인'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {toast && <div className="toast">{toast}</div>}

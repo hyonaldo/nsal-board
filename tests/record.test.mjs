@@ -470,17 +470,17 @@ check('도착순서 집계: 평균 도착순서(1자리) · 1등 도착 횟수',
   assert.equal(c.firstArrivals, 0)
 })
 
-check('도착순서 집계: 출석 기록이 없으면 avgOrder=null · CSV는 -', () => {
+check('도착순서 집계: 출석 기록이 없으면 avgOrder=null · CSV는 - (골 기록이 있으면 출석 1로 일관 반영)', () => {
   const roster = [{ id: 'x', name: '불참만', guest: false, hidden: false }]
   const m = emptyMatch('2026-03-01')
-  m.quarters[0].stats = { x: { g: 1, a: 0 } } // 출석 없이 골만(불참 득점자)
+  m.quarters[0].stats = { x: { g: 1, a: 0 } } // 도착순서 없이 골만
   const row = seasonStats([m], roster).find((r) => r.id === 'x')
-  assert.equal(row.attended, 0)
+  assert.equal(row.attended, 1)
   assert.equal(row.avgOrder, null)
   assert.equal(row.firstArrivals, 0)
   assert.equal(formatAvgOrder(row.avgOrder), '-')
   const csv = seasonCsv(2026, [m], roster)
-  assert(csv.includes('불참만,,0,0,1,0,-,0'), csv)
+  assert(csv.includes('불참만,,1,0,1,0,-,0'), csv)
 })
 
 check('도착순서 CSV: 헤더·선수 행·경기별 1등 도착', () => {

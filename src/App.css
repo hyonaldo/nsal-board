@@ -2758,3 +2758,42 @@ body,
     font-size: 17px;
   }
 }
+
+/* ---------------- 앱 내 확인 창 (window.confirm 대체) ---------------- */
+.confirm-backdrop {
+  z-index: 1200;
+}
+.confirm-modal {
+  max-width: 400px;
+}
+.confirm-message {
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #334155;
+}
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.confirm-actions .btn {
+  padding: 9px 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  cursor: pointer;
+}
+.confirm-actions .btn-danger {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+.confirm-actions .btn-primary {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}

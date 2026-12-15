@@ -1,6 +1,6 @@
 // 결과 이미지(미니 작전판) 단위 테스트 — 말이 서로 겹쳐 이름이 가려지지 않는지(#22).
 import assert from 'node:assert'
-import { layoutMiniPitchTokens } from '../src/capture.js'
+import { futsalAttendCount, layoutMiniPitchTokens } from '../src/capture.js'
 
 let passed = 0
 let failed = 0
@@ -105,6 +105,20 @@ check('교체 페어: 미니 작전판에서도 한 자리로 그린다 (두 이
   // 나머지 자리 간격은 그대로 확보된다
   const min = minPairDistance(tokens)
   assert(min >= tokens[0].r * 2 - 1, `min distance ${min.toFixed(1)}`)
+})
+
+check('QA #3 풋살 이미지 헤더 참석 인원: 팀 배정 전에도 실제 출석 인원을 표시한다', () => {
+  const roster = [
+    { id: 'p1', name: '가' },
+    { id: 'p2', name: '나' },
+    { id: 'p3', name: '다' },
+  ]
+  const match = { attendance: { p1: 1, p2: 2, p3: 3 } }
+  const futsalEmpty = { teams: { A: [], B: [], C: [] } }
+  assert.equal(futsalAttendCount(match, roster, futsalEmpty), 3)
+  // 팀 배정 인원과 출석 인원이 겹치면 중복 집계하지 않는다
+  const futsalPartial = { teams: { A: ['p1'], B: ['p2'], C: [] } }
+  assert.equal(futsalAttendCount(match, roster, futsalPartial), 3)
 })
 
 console.log(`\n결과: ${passed} 통과, ${failed} 실패`)

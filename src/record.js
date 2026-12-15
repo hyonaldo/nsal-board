@@ -575,9 +575,11 @@ export function seasonStats(matches, roster) {
   }
   for (const match of matches) {
     const m = normalizeMatch(match, match?.date)
+    const attendedInMatch = new Set()
     for (const [id, seq] of Object.entries(m.attendance)) {
       const row = ensure(id)
       row.attended += 1
+      attendedInMatch.add(id)
       const n = Number(seq)
       if (Number.isFinite(n) && n > 0) {
         row.orderSum += n
@@ -592,18 +594,36 @@ export function seasonStats(matches, roster) {
     for (const id of ids) {
       if (id === OWN_GOAL_ID) continue
       const row = ensure(id)
-      row.play += playTotal(m, id)
+      const play = playTotal(m, id)
       const t = playerTotals(m, id)
+      row.play += play
       row.g += t.g
       row.a += t.a
+      if ((play > 0 || t.g > 0 || t.a > 0) && !attendedInMatch.has(id)) {
+        row.attended += 1
+        attendedInMatch.add(id)
+      }
     }
-    // 풋살(6쿼터) 골/어시도 시즌 합계에 더한다
+    // 풋살(6쿼터) 골/어시도 시즌 합계에 더한다.
+    // 풋살 팀 배정이나 골/어시 기록이 있는 선수도 해당 경기 출석으로 일관되게 센다.
     if (m.futsal) {
+      for (const teamIds of Object.values(m.futsal.teams || {})) {
+        for (const id of teamIds || []) {
+          if (id === OWN_GOAL_ID || attendedInMatch.has(id)) continue
+          const row = ensure(id)
+          row.attended += 1
+          attendedInMatch.add(id)
+        }
+      }
       for (const [id, t] of futsalTotalsAll(m.futsal)) {
         if (id === OWN_GOAL_ID) continue
         const row = ensure(id)
         row.g += t.g
         row.a += t.a
+        if ((t.g > 0 || t.a > 0) && !attendedInMatch.has(id)) {
+          row.attended += 1
+          attendedInMatch.add(id)
+        }
       }
     }
   }

@@ -632,6 +632,23 @@ function futsalDateLabel(date) {
   return y ? `${y}. ${m}. ${d}.` : ''
 }
 
+// 풋살 이미지 헤더의 실제 참석 인원: match.attendance(출석 명단)와 팀 배정 인원의 합집합.
+// 팀 배정 전에도 '참석 0명'이 아니라 실제 참석 인원 수가 표시된다.
+export function futsalAttendCount(match, roster, futsal) {
+  const rosterIds = new Set((roster || []).map((r) => r.id))
+  const ids = new Set()
+  const attendance = match?.attendance
+  if (Array.isArray(attendance)) {
+    for (const id of attendance) if (rosterIds.has(id)) ids.add(id)
+  } else if (attendance && typeof attendance === 'object') {
+    for (const id of Object.keys(attendance)) if (rosterIds.has(id)) ids.add(id)
+  }
+  for (const t of ['A', 'B', 'C']) {
+    for (const id of futsal?.teams?.[t] || []) if (rosterIds.has(id)) ids.add(id)
+  }
+  return ids.size
+}
+
 export async function buildFutsalImageBlob(match, roster, futsal) {
   const W = 1080
   const gap = 22
@@ -699,7 +716,7 @@ export async function buildFutsalImageBlob(match, roster, futsal) {
   ctx.fillText(`${futsalDateLabel(match.date)} 풋살 3팀`, textX, 74)
   ctx.fillStyle = '#9fb0c4'
   ctx.font = '600 24px -apple-system, "Apple SD Gothic Neo", sans-serif'
-  const attendCount = teams.A.length + teams.B.length + teams.C.length
+  const attendCount = futsalAttendCount(match, roster, futsal)
   ctx.fillText(`NSAL · 참석 ${attendCount}명 · 6쿼터`, textX, 114)
   ctx.textAlign = 'right'
   ctx.fillStyle = '#e2e8f0'
