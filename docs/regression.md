@@ -29,6 +29,7 @@ ONLY=arrival node tests/regression.mjs   # 시즌 CSV 도착순서(평균·1등 
 ONLY=futsal node tests/regression.mjs    # 풋살 모드(3팀 배정·드래그·6쿼터 점수/골·어시·전적·이미지) PC/모바일
 ONLY=futsallayout node tests/regression.mjs # 풋살 화면 배치(3팀 고정·상단 버튼·팀 색·크랙/올드 분산) 1440/390
 ONLY=futsalbench node tests/regression.mjs  # 참석/불참 박스 자동 확장(18명 전원·잘림 0·1Q~6Q 고정) 1440/390/390x667
+ONLY=qa1231 node tests/regression.mjs       # 2026-12-31 QA 회귀: 불참 짝 페어·풋살 숨김 선수 숫자·풋살 득점자 '!'·숨김 선수 복원
 ONLY=import node tests/regression.mjs    # 밴드 투표 + 일정 캡처 OCR (참석 9/18 · 불참 1 포함)
 ```
 

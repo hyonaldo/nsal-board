@@ -899,6 +899,30 @@ await test('KV 쓰기 한도 초과(429) 에러는 500 대신 429로 반환한�
   assertStatus(res, 429)
 })
 
+await test('교체 페어: 그 경기에 참석하지 않은 선수가 낀 페어는 저장하지 않는다 (참석자만 페어)', async () => {
+  const env = makeEnv()
+  const res = await call(env, 'PUT', '/v2/match/2026-12-18', {
+    match: {
+      date: '2026-12-18',
+      opponent: '',
+      attendance: { a: 1, b: 2 },
+      quarters: [
+        { positions: { a: { x: 50, y: 70 }, b: { x: 50, y: 70 }, c: { x: 20, y: 90 } }, pairs: [['b', 'c']] },
+      ],
+    },
+    baseVersion: 0,
+  })
+  assertStatus(res, 200)
+  assertEqual(res.json.match.quarters[0].pairs, [])
+  // PATCH 로 참석에서 b 를 빼면(attendance.b = null) 남아 있던 페어도 다음 정규화에서 제거된다
+  const patched = await call(env, 'PATCH', '/v2/match/2026-12-18', {
+    mutationId: 'pair-att-1',
+    patch: { attendance: { b: null }, quarters: [{ positions: { a: { x: 50, y: 70 }, b: { x: 50, y: 70 } }, pairs: [['a', 'b']] }, {}, {}, {}] },
+  })
+  assertStatus(patched, 200)
+  assertEqual(patched.json.match.quarters[0].pairs, [])
+})
+
 console.log(`\n${passed} passed, ${failed} failed`)
 if (failed > 0) {
   console.log(`실패: ${failures.join(', ')}`)
