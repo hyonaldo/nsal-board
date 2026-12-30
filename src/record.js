@@ -66,7 +66,7 @@ export function normalizePairs(rawPairs, positions) {
   return out
 }
 
-function normalizeQuarter(q) {
+function normalizeQuarter(q, attendingIds = null) {
   const src = q && typeof q === 'object' ? q : {}
   const positions = {}
   for (const [id, pos] of Object.entries(src.positions || {})) {
@@ -88,7 +88,12 @@ function normalizeQuarter(q) {
   for (const [id, v] of Object.entries(src.playOverride || {})) {
     if (v === 0 || v === 0.5 || v === 1) playOverride[id] = v
   }
-  const pairs = normalizePairs(src.pairs, positions)
+  let pairs = normalizePairs(src.pairs, positions)
+  // 교체 페어는 두 선수가 다 그 경기에 참석해야 성립한다.
+  // 다른 쿼터에서 한 선수가 불참(또는 명단에서 숨김)으로 바뀌면 그 선수의 배치·페어는 남아 있을 수 있다.
+  // 짝이 없는 페어를 그대로 두면 남은 선수가 작전판에서 통째로 사라지므로(짝으로 묶여 그려지지 않음)
+  // 참석하지 않은 선수가 낀 페어는 풀어 준다 — 남은 선수는 그 자리에서 1Q 로 뛴다.
+  if (attendingIds) pairs = pairs.filter(([base, sub]) => attendingIds.has(base) && attendingIds.has(sub))
   // 한 자리에 두 명: 교체 선수 좌표를 기준선수 자리로 붙인다
   for (const [base, sub] of pairs) positions[sub] = { ...positions[base] }
   // 골키퍼 지정(#38): 골 박스 안에 마지막으로 놓은 선수를 기억한다.
@@ -184,7 +189,7 @@ export function normalizeMatch(raw, date) {
     if (Number.isFinite(n) && n > 0) attendance[id] = n
   }
   const quarters = Array.from({ length: QUARTER_COUNT }, (_, i) =>
-    normalizeQuarter(Array.isArray(src.quarters) ? src.quarters[i] : null),
+    normalizeQuarter(Array.isArray(src.quarters) ? src.quarters[i] : null, new Set(Object.keys(attendance))),
   )
   const out = {
     date: isValidDateKey(src.date) ? src.date : date,
@@ -515,14 +520,14 @@ export function recordedIds(match) {
     for (const id of Object.keys(q.stats)) ids.add(id)
   }
   // 풋살에서 골/어시를 남긴 선수도 '오늘 기록이 있는 선수'로 본다
-  if (match.futsal) {
-    for (const id of futsalTotalsAll(match.futsal).keys()) ids.add(id)
-  }
+  const futsalTotals = match.futsal ? futsalTotalsAll(match.futsal) : null
+  if (futsalTotals) for (const id of futsalTotals.keys()) ids.add(id)
   ids.delete(OWN_GOAL_ID)
   const out = new Set()
   for (const id of ids) {
     const { g, a } = playerTotals(match, id)
-    if (g > 0 || a > 0 || playTotal(match, id) > 0) out.add(id)
+    const ft = futsalTotals?.get(id)
+    if (g > 0 || a > 0 || playTotal(match, id) > 0 || (ft && (ft.g > 0 || ft.a > 0))) out.add(id)
   }
   return out
 }

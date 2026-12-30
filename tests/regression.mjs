@@ -115,7 +115,7 @@ function seedToV2(seed) {
     id: p.id,
     name: p.name,
     guest: Boolean(p.guest || p.group === 'guest' || /^guest-\d+$/.test(p.id)),
-    hidden: false,
+    hidden: Boolean(p.hidden),
   }))
   const match = {
     date: todayKey(),
@@ -125,6 +125,7 @@ function seedToV2(seed) {
   }
   let seq = 0
   for (const p of seed) {
+    if (p.hidden) continue
     if (p.group === 'attending' || p.group === 'guest') {
       seq += 1
       match.attendance[p.id] = seq
@@ -465,6 +466,9 @@ async function desktopTests(browser) {
   await sleep(300)
   check('이름 변경', await page.locator('.roster-list li', { hasText: '바뀐이름' }).count() === 1)
   await page.locator('.roster-list li', { hasText: '바뀐이름' }).getByRole('button', { name: '삭제' }).click()
+  await sleep(200)
+  // QA #6: window.confirm 대신 앱 내 확인 모달에서 '숨기기'를 누른다
+  await page.getByTestId('confirm-dialog').getByTestId('confirm-ok').click()
   await sleep(300)
   check('말 삭제 → 숨김 처리 + 복원 버튼', await page.locator('.hidden-list li', { hasText: '바뀐이름' }).count() === 1)
   await page.locator('.hidden-list li', { hasText: '바뀐이름' }).getByRole('button', { name: '복원' }).click()
@@ -504,6 +508,8 @@ async function desktopTests(browser) {
   // 명단 초기화
   await page.getByRole('button', { name: '더보기' }).click()
   await page.getByRole('menuitem', { name: /명단 초기화/ }).click()
+  await sleep(200)
+  await page.getByTestId('confirm-dialog').getByTestId('confirm-ok').click()
   await sleep(400)
   check('⋯ 명단 초기화 → 초기 명단', await page.locator('[data-zone="attending"] .token', { hasText: '효균' }).count() === 1)
 
@@ -975,6 +981,8 @@ async function recordTests(browser) {
   // 이 경기 초기화 + 되돌리기
   await page.getByRole('button', { name: '더보기' }).click()
   await page.getByRole('menuitem', { name: /이 경기 초기화/ }).click()
+  await sleep(200)
+  await page.getByTestId('confirm-dialog').getByTestId('confirm-ok').click()
   await sleep(400)
   check('이 경기 초기화', (await page.locator('.record-empty').count()) === 1)
   await page.getByRole('button', { name: '되돌리기' }).click()
@@ -2810,6 +2818,11 @@ async function futsalTests(browser) {
   const gVal = await page.locator(`[data-testid="futsal-g-${statId}"]`).innerText()
   const aVal = await page.locator(`[data-testid="futsal-a-${statId}"]`).innerText()
   check('골 2 · 어시 1 기록', gVal.trim() === '2' && aVal.trim() === '1', `${gVal}/${aVal}`)
+  // QA #1: 그 쿼터에 뛰는 팀 선수의 골은 팀 점수에 자동 합산된다 (2:1 + 골 2 = 4:1 또는 2:3)
+  const homeScoreAfterGoals = (await page.locator(`[data-testid="futsal-score-num-${homeTeam}"]`).innerText()).trim()
+  const awayScoreAfterGoals = (await page.locator(`[data-testid="futsal-score-num-${awayTeam}"]`).innerText()).trim()
+  check('골 기록 → 팀 점수 자동 합산', Number(homeScoreAfterGoals) + Number(awayScoreAfterGoals) === 5,
+    `${homeScoreAfterGoals}:${awayScoreAfterGoals}`)
   await settleSync(page)
   const statPatch = [...state.patches].reverse().find((p) => p.patch?.futsal?.rounds)
   check('골/어시가 서버로 저장', Boolean(statPatch?.patch?.futsal?.rounds?.some((r) => Object.keys(r.stats || {}).length)), JSON.stringify(statPatch?.patch?.futsal?.rounds?.[0]?.stats || {}))
@@ -2874,7 +2887,7 @@ async function futsalTests(browser) {
   check('새로고침 후 팀 배정 유지', JSON.stringify(countsBeforeReload) === JSON.stringify(countsAfterReload),
     `${JSON.stringify(countsBeforeReload)} → ${JSON.stringify(countsAfterReload)}`)
   const scoreAfter = await page.locator(`[data-testid="futsal-score-num-${homeTeam}"]`).innerText().catch(() => '')
-  check('새로고침 후 쿼터 점수 유지', scoreAfter.trim() === '2', scoreAfter)
+  check('새로고침 후 쿼터 점수 유지', scoreAfter.trim() === homeScoreAfterGoals, `${scoreAfter} (기대 ${homeScoreAfterGoals})`)
   check('풋살: 페이지 에러 없음', state.pageErrors.length === 0, state.pageErrors.join(' | '))
   await context.close()
 
@@ -3499,6 +3512,167 @@ async function kvRateLimitTests(browser) {
   await context.close()
 }
 
+// ==========================================================================
+// 2026-12-31 QA 루프 회귀: 교체 페어-불참 짝 / 풋살 숨김 선수 숫자 / 풋살 득점자 '!' / 숨김 선수 복원
+// ==========================================================================
+async function qa1231Tests(browser) {
+  console.log('\n== QA 2026-12-31 회귀 ==')
+
+  // 1) 참석하지 않은 선수가 낀 교체 페어 → 페어를 풀고 남은 선수가 그 자리에 1Q 로 보인다
+  {
+    const pastDate = '2026-01-05'
+    const stalePairMatch = {
+      date: pastDate,
+      opponent: '',
+      attendance: { a2: 1 },
+      quarters: [
+        {
+          positions: { a1: { x: 50, y: 78 }, a2: { x: 50, y: 78 } },
+          opponentScore: 0, stats: {}, playOverride: {}, pairs: [['a1', 'a2']],
+        },
+        emptyQuarter(), emptyQuarter(), emptyQuarter(),
+      ],
+    }
+    const { context, page, state } = await makePage(browser, {
+      viewport: { width: 1280, height: 900 },
+      seed: seedPlayers(),
+      extraMatches: [stalePairMatch],
+    })
+    await page.locator('.match-date').fill(pastDate)
+    await page.keyboard.press('Enter')
+    await sleep(700)
+    check('QA1231 #A: 참석 안 한 짝이 낀 교체 페어 → 남은 선수가 작전판에 보임',
+      (await exists(page, pitchToken('a2'))) && !(await exists(page, '.pitch [data-pair="true"]')),
+      `a2=${await exists(page, pitchToken('a2'))} pair=${await exists(page, '.pitch [data-pair="true"]')}`)
+    const playText = await page.evaluate(() => {
+      const row = [...document.querySelectorAll('.record-table.players tbody tr')].find((tr) => tr.textContent.includes('나선수'))
+      return row ? (row.querySelector('.play-btn, .play-static')?.innerText || '').trim() : ''
+    })
+    check('QA1231 #A: 남은 선수 출전 1Q (0.5 아님)', playText === '1Q', playText)
+    check('QA1231 #A: 페이지 에러 없음', state.pageErrors.length === 0, state.pageErrors.join(' | '))
+    await context.close()
+  }
+
+  // 2) 풋살: 숨김 선수가 팀 목록에 남아 있어도 숫자는 화면에 보이는 말 수와 같다
+  {
+    const pastDate = '2026-01-06'
+    const futsalHiddenMatch = {
+      date: pastDate,
+      opponent: '',
+      attendance: { a1: 1, a2: 2, g2: 3, old1: 4 },
+      quarters: [emptyQuarter(), emptyQuarter(), emptyQuarter(), emptyQuarter()],
+      futsal: {
+        teams: { A: ['a1', 'old1'], B: ['a2'], C: ['g2'] },
+        rounds: Array.from({ length: 6 }, (_, i) => ({
+          home: ['A', 'B', 'C'][i % 3], away: ['B', 'C', 'A'][i % 3], score: {}, stats: {},
+        })),
+      },
+    }
+    const seed = [
+      ...seedPlayers(),
+      { id: 'old1', name: '옛날', group: 'absent', guest: false, hidden: true },
+    ]
+    const { context, page, state } = await makePage(browser, {
+      viewport: { width: 1280, height: 900 },
+      seed,
+      extraMatches: [futsalHiddenMatch],
+    })
+    await page.locator('.match-date').fill(pastDate)
+    await page.keyboard.press('Enter')
+    await sleep(700)
+    await page.locator('[data-testid="futsal-mode"]').click()
+    await page.waitForSelector('[data-testid="futsal-board"]')
+    await sleep(400)
+    const info = await page.evaluate(() => {
+      const teams = [...document.querySelectorAll('[data-futsal-zone]')].map((z) => ({
+        team: z.getAttribute('data-futsal-zone'),
+        label: z.querySelector('.futsal-team-count')?.textContent.trim(),
+        tokens: z.querySelectorAll('.token').length,
+      }))
+      const summary = document.querySelector('[data-testid="futsal-summary"]')?.textContent.replace(/\s+/g, ' ').trim()
+      const badge = document.querySelector('[data-zone="attending"] .badge')?.textContent.replace(/\s+/g, ' ').trim()
+      return { teams, summary, badge }
+    })
+    check('QA1231 #C: 팀 머리글 숫자 = 보이는 말 수 (숨김 선수 제외)',
+      info.teams.every((t) => Number(t.label) === t.tokens) && info.teams.map((t) => t.tokens).join(',') === '1,1,1',
+      JSON.stringify(info.teams))
+    check('QA1231 #C: 요약 참석·팀 인원이 보이는 말과 일치',
+      info.summary === '참석 3 · A 1 · B 1 · C 1', info.summary)
+    check('QA1231 #C: 참석 배지 팀 인원 = 보이는 팀 말 수 (3)',
+      info.badge === '팀 3 · 3명', info.badge)
+    check('QA1231 #C: 페이지 에러 없음', state.pageErrors.length === 0, state.pageErrors.join(' | '))
+    await context.close()
+  }
+
+  // 3) 풋살에서만 골을 넣은 선수를 불참으로 옮기면 불참 말에 '!' 경고가 붙는다
+  {
+    const { context, page, state } = await makePage(browser, {
+      viewport: { width: 1280, height: 900 },
+      seed: seedPlayers(3),
+    })
+    await page.locator('[data-testid="futsal-mode"]').click()
+    await page.waitForSelector('[data-testid="futsal-board"]')
+    await page.locator('[data-testid="futsal-random"]').click()
+    await sleep(600)
+    await page.locator('[data-testid="futsal-round-0"]').click()
+    await sleep(200)
+    const row = await page.locator('.futsal-stat-row').first().getAttribute('data-testid')
+    const scorerId = row.replace('futsal-stat-', '')
+    await page.locator(`[data-testid="futsal-g-plus-${scorerId}"]`).click()
+    await sleep(400)
+    // 이 선수를 불참 명단으로 끌어다 놓는다
+    await dragTo(page, `[data-futsal-zone] [data-player-id="${scorerId}"]`, await zoneCenter(page, 'absent'))
+    await sleep(400)
+    const warn = await page.locator(`[data-zone="absent"] [data-player-id="${scorerId}"]`).getAttribute('data-warn').catch(() => null)
+    check('QA1231 #B: 풋살 골 기록자가 불참이 되면 불참 말에 ! 경고', warn === 'record', String(warn))
+    // 작전판(11:11) 기록 표에는 풋살만 기록한 불참 선수가 0Q 행으로 끼어들지 않는다
+    await page.locator('.quarter-chip').first().click()
+    await sleep(400)
+    const playerRows = await page.evaluate(() =>
+      [...document.querySelectorAll('.record-table.players tbody tr')].filter((tr) => !tr.classList.contains('own-goal-row')).length)
+    check('QA1231 #B: 풋살만 기록한 불참 선수는 11:11 기록 표에 0Q 행을 만들지 않는다', playerRows === 8, String(playerRows))
+    check('QA1231 #B: 페이지 에러 없음', state.pageErrors.length === 0, state.pageErrors.join(' | '))
+    await context.close()
+  }
+
+  // 4) 숨김(은퇴) 선수와 같은 이름이 명단 업로드·말 추가에 다시 나오면 새 말을 만들지 않고 복원한다
+  {
+    const seed = [
+      ...seedPlayers(),
+      { id: 'old1', name: '옛날', group: 'absent', guest: false, hidden: true },
+      { id: 'old2', name: '돌아온', group: 'absent', guest: false, hidden: true },
+    ]
+    const { context, page, state } = await makePage(browser, {
+      viewport: { width: 1280, height: 900 },
+      seed,
+    })
+    // 명단 업로드: 붙여넣기로 '옛날' 참석
+    await page.getByTestId('import-open').click()
+    await page.waitForSelector('[data-testid="import-text"]')
+    await page.getByTestId('import-text').fill('참 1\n옛날')
+    await page.getByRole('button', { name: '붙여넣은 글 반영' }).click()
+    await sleep(500)
+    const restored = await page.locator('[data-zone="attending"] [data-player-id="old1"]').count()
+    check('QA1231 #C: 명단 업로드가 숨김 선수를 새 말 대신 복원', restored === 1, String(restored))
+    check('QA1231 #C: 복원 안내 토스트', (await toastText(page)).includes('숨김 복원 1'), await toastText(page))
+    const dupCount = await page.evaluate(() =>
+      [...document.querySelectorAll('.bench .token .token-name')].filter((n) => n.textContent.trim() === '옛날').length)
+    check('QA1231 #C: 같은 이름 말이 두 개 생기지 않음', dupCount === 1, String(dupCount))
+
+    // 말 추가: 숨김 선수와 같은 이름 '돌아온' → 복원
+    await page.getByRole('button', { name: /말 추가/ }).click()
+    await page.getByLabel('추가할 선수 이름').fill('돌아온')
+    await page.getByRole('button', { name: '추가', exact: true }).click()
+    await sleep(400)
+    const restoredByAdd = await page.locator('[data-zone="attending"] [data-player-id="old2"]').count()
+    check('QA1231 #C: 말 추가도 숨김 선수를 복원', restoredByAdd === 1, String(restoredByAdd))
+    const hiddenLeft = await page.locator('.hidden-list li').count()
+    check('QA1231 #C: 숨김 목록에서 빠짐', hiddenLeft === 0, String(hiddenLeft))
+    check('QA1231 #C: 페이지 에러 없음', state.pageErrors.length === 0, state.pageErrors.join(' | '))
+    await context.close()
+  }
+}
+
 // ONLY=import 처럼 한 묶음만 돌려 디버깅할 수 있다 (배포 전에는 비워두고 전부 실행)
 const ONLY = process.env.ONLY || ''
 const run = (name) => !ONLY || ONLY === name
@@ -3522,6 +3696,7 @@ try {
   if (run('futsal')) await futsalTests(browser)
   if (run('futsallayout')) await futsalLayoutTests(browser)
   if (run('futsalbench')) await futsalBenchExpandTests(browser)
+  if (run('qa1231')) await qa1231Tests(browser)
   if (run('import')) await rosterImportTests(browser, {
     check,
     makePage,

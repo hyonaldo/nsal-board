@@ -575,6 +575,17 @@ export default function App() {
     () => new Set(FUTSAL_TEAMS.flatMap((t) => futsal.teams?.[t] || [])),
     [futsal],
   )
+  // 화면에 말이 그려지는 선수만 센 팀 인원.
+  // 명단에서 숨김(은퇴) 처리된 선수는 말이 없으므로, 팀 머리글·요약·참석 배지 숫자가
+  // 실제로 보이는 말 수와 어긋나지 않게 players 기준으로 다시 센다.
+  const futsalVisibleCounts = useMemo(() => {
+    const visible = new Set(players.map((p) => p.id))
+    const counts = { A: 0, B: 0, C: 0 }
+    for (const team of FUTSAL_TEAMS) {
+      counts[team] = (futsal.teams?.[team] || []).filter((id) => visible.has(id)).length
+    }
+    return counts
+  }, [futsal, players])
 
   // 풋살 변경 공통 경로: 명단/경기에 반영하고 동기화 큐에 넣는다(되돌리기 포함).
   const commitFutsal = useCallback(
@@ -702,8 +713,12 @@ export default function App() {
 
   const applyRosterImport = useCallback(
     (parsed, source = '캡처') => {
-      const { next, stats } = buildImportPlan(playersRef.current, parsed)
-      const changed = stats.attending + stats.absent + stats.added
+      const { next, stats } = buildImportPlan(
+        playersRef.current,
+        parsed,
+        rosterRef.current.filter((r) => r.hidden),
+      )
+      const changed = stats.attending + stats.absent + stats.added + stats.restored
       const prefix = source === '붙여넣기' ? '📋 ' : '📷 '
       const counts = `참석 ${parsed.attending.length} · 불참 ${parsed.absent.length}`
       if (!changed) {
@@ -712,8 +727,9 @@ export default function App() {
       }
       commitPlayers(next)
       const added = stats.added ? ` · 새 회원 ${stats.added}` : ''
+      const restored = stats.restored ? ` · 숨김 복원 ${stats.restored}` : ''
       const corrected = stats.corrected ? ` · 이름 보정 ${stats.corrected}` : ''
-      showToast(`${prefix}${counts} 반영${added}${corrected}`, 2600)
+      showToast(`${prefix}${counts} 반영${added}${restored}${corrected}`, 2600)
       return true
     },
     [commitPlayers, showToast],
@@ -1625,14 +1641,38 @@ export default function App() {
       showToast('이름을 입력해 주세요')
       return false
     }
-    const existing = new Set(rosterRef.current.map((r) => r.name))
-    const fresh = [...new Set(names)].filter((n) => !existing.has(n))
-    if (!fresh.length) {
+    const visibleNames = new Set(playersRef.current.map((p) => p.name))
+    // 숨김(은퇴) 선수와 같은 이름을 다시 추가하면 새 말을 만들지 않고 그 말을 복원한다
+    const hiddenByName = new Map(
+      rosterRef.current.filter((r) => r.hidden).map((r) => [r.name, r]),
+    )
+    const restore = []
+    const fresh = []
+    const seen = new Set()
+    for (const name of names) {
+      if (seen.has(name) || visibleNames.has(name)) continue
+      seen.add(name)
+      const hidden = hiddenByName.get(name)
+      if (hidden) {
+        restore.push(hidden)
+        hiddenByName.delete(name)
+        continue
+      }
+      fresh.push(name)
+    }
+    if (!restore.length && !fresh.length) {
       showToast('이미 명단에 있는 이름이에요')
       return false
     }
     commitPlayers((prev) => [
       ...prev,
+      ...restore.map((r) => ({
+        id: r.id,
+        name: r.name,
+        guest: Boolean(r.guest),
+        group: GROUP.ATTENDING,
+        pos: null,
+      })),
       ...fresh.map((name) => ({
         id: makeId(),
         name,
@@ -1641,10 +1681,11 @@ export default function App() {
         pos: null,
       })),
     ])
-    const skipped = names.length - fresh.length
-    showToast(
-      `${fresh.join(', ')} 추가 · 참석 명단${skipped ? ` (중복 ${skipped}명 제외)` : ''}`,
-    )
+    const skipped = names.length - restore.length - fresh.length
+    const parts = []
+    if (restore.length) parts.push(`${restore.map((r) => r.name).join(', ')} 복원`)
+    if (fresh.length) parts.push(`${fresh.join(', ')} 추가`)
+    showToast(`${parts.join(' · ')} · 참석 명단${skipped ? ` (중복 ${skipped}명 제외)` : ''}`)
     return true
   }
 
@@ -1950,9 +1991,9 @@ export default function App() {
           onShareFutsal={() => { setShareMode('futsal'); setShareOpen(true) }}
           futsalCounts={{
             attending: totals.attending,
-            A: futsal.teams.A.length,
-            B: futsal.teams.B.length,
-            C: futsal.teams.C.length,
+            A: futsalVisibleCounts.A,
+            B: futsalVisibleCounts.B,
+            C: futsalVisibleCounts.C,
           }}
         />
         {viewMode === 'futsal' ? (
@@ -1987,7 +2028,7 @@ export default function App() {
       <Bench
         fixed={viewMode === 'futsal'}
         teamIds={viewMode === 'futsal' ? futsalTeamIds : null}
-        teamCount={futsalTeamIds.size}
+        teamCount={futsalVisibleCounts.A + futsalVisibleCounts.B + futsalVisibleCounts.C}
         zones={zoneRefs}
         players={players}
         totals={totals}

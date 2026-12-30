@@ -41,8 +41,14 @@ export default function RecordPanel({
   // 참석자별 기록은 이름 가나다순, 용병 그룹은 맨 아래 (출석 순서는 통계·결과 글에만 남긴다)
   // 불참으로 옮겼는데 오늘 기록이 남은 선수도 표에 남깁니다(불참 표시).
   // 점수는 그 선수의 골을 계속 세므로, 표에서 사라지면 합계와 맞지 않게 됩니다.
-  const absentRecorded = recordedIds(match)
-  for (const id of [...absentRecorded]) if (match.attendance[id] != null) absentRecorded.delete(id)
+  const absentRecorded = new Set()
+  for (const id of recordedIds(match)) {
+    if (match.attendance[id] != null) continue
+    // 이 표는 11:11 쿼터 기록만 보여 주므로, 11:11 기록(출전·골·어시)이 남은 불참 선수만 남긴다.
+    // 풋살에서만 골/어시를 남긴 불참 선수는 시즌 통계에서 보이고 말의 '!' 경고로 알린다.
+    const t = playerTotals(match, id)
+    if (t.g > 0 || t.a > 0 || playTotal(match, id) > 0) absentRecorded.add(id)
+  }
   const ids = [...new Set([...attendanceOrder(match), ...absentRecorded])].sort((a, b) => {
     const guestDiff = (nameOf.get(a)?.guest ? 1 : 0) - (nameOf.get(b)?.guest ? 1 : 0)
     if (guestDiff) return guestDiff

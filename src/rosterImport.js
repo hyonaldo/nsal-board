@@ -365,19 +365,38 @@ function makeId() {
 }
 
 // players: 현재 명단, parsed: parseVoteText 결과
-// → { next, stats:{attending, absent, added, fuzzy, unchanged}, remaining:{attending, absent} }
-//   attending/absent 는 실제로 상태가 바뀐 말의 수, added 는 새로 만든 말의 수.
-export function buildImportPlan(players, parsed) {
+// hiddenRoster: 명단에서 숨김(은퇴) 처리된 선수 목록 — 같은 이름이 다시 나오면 새 말 대신 그 말을 되살린다.
+// → { next, stats:{attending, absent, added, restored, fuzzy, unchanged, corrected} }
+//   attending/absent 는 실제로 상태가 바뀐 말의 수, added 는 새로 만든 말의 수, restored 는 숨김에서 되살린 말의 수.
+export function buildImportPlan(players, parsed, hiddenRoster = []) {
   const tokens = [
     ...(parsed.attending || []).map((name) => ({ name, group: GROUP.ATTENDING })),
     ...(parsed.absent || []).map((name) => ({ name, group: GROUP.ABSENT })),
   ]
   const matches = matchNames(tokens, players)
+  // 숨김 선수와 이름이 똑같은 투표·캡처가 다시 나오면 새 말을 만들지 않고 그 말을 복원한다.
+  // (새 말을 만들면 같은 이름이 시즌 통계에 두 줄로 갈라져 한 사람의 기록이 쪼개진다)
+  const hiddenList = Array.isArray(hiddenRoster)
+    ? hiddenRoster.filter((r) => r && r.id && r.name && r.hidden !== false)
+    : []
+  const usedHidden = new Set()
+  for (const m of matches) {
+    if (m.player) continue
+    const forms = variants(m.token.name)
+    const found = hiddenList.find(
+      (r) => !usedHidden.has(r.id) && variants(r.name).some((v) => forms.includes(v)),
+    )
+    if (found) {
+      usedHidden.add(found.id)
+      m.player = found
+      m.kind = 'restored'
+    }
+  }
   const nextGroup = new Map()
-  const stats = { attending: 0, absent: 0, added: 0, fuzzy: 0, unchanged: 0, corrected: 0 }
+  const stats = { attending: 0, absent: 0, added: 0, restored: 0, fuzzy: 0, unchanged: 0, corrected: 0 }
 
   for (const m of matches) {
-    if (m.player) {
+    if (m.player && m.kind !== 'restored') {
       if (m.kind === 'same') stats.fuzzy += 1
       if (m.kind === 'corrected') stats.corrected += 1
       nextGroup.set(m.player.id, m.token.group)
@@ -401,7 +420,19 @@ export function buildImportPlan(players, parsed) {
     return { ...p, group, pos: null }
   })
 
-  const existingNames = new Set(players.map((p) => normalizeName(p.name)))
+  // 숨김에서 되살린 선수는 players 목록에 다시 넣는다(반영할 때 hidden=false 가 된다)
+  for (const m of matches) {
+    if (m.kind !== 'restored') continue
+    const r = m.player
+    if (next.some((p) => p.id === r.id)) continue
+    next.push({ id: r.id, name: r.name, guest: Boolean(r.guest), group: m.token.group, pos: null })
+    stats.restored += 1
+  }
+
+  const existingNames = new Set([
+    ...players.map((p) => normalizeName(p.name)),
+    ...hiddenList.map((r) => normalizeName(r.name)),
+  ])
   for (const m of matches) {
     if (m.player) continue
     if (stats.added >= MAX_NEW_MEMBERS) break

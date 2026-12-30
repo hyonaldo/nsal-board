@@ -35,7 +35,10 @@ export function FutsalTeams({ roster, players, futsal, onPointerDown, drag, hove
   return (
     <div className="futsal" data-testid="futsal-board">
       <div className="futsal-teams">
-        {FUTSAL_TEAMS.map((team) => (
+        {FUTSAL_TEAMS.map((team) => {
+          // 화면에 그릴 수 있는 말만 센다(명단에서 숨김 처리된 선수는 말이 없으므로 숫자에서도 뺀다)
+          const members = teamPlayers(team)
+          return (
           <section
             key={team}
             className={`futsal-team futsal-team-${team} ${drag?.moved && hoverZone === `futsal-${team}` ? 'drop-hover' : ''}`}
@@ -46,10 +49,10 @@ export function FutsalTeams({ roster, players, futsal, onPointerDown, drag, hove
             <header className="futsal-team-head">
               <span className={`futsal-team-badge futsal-badge-${team}`}>{team}</span>
               <span className="futsal-team-name">{FUTSAL_TEAM_LABEL[team]}</span>
-              <em className="futsal-team-count">{data.teams[team].length}</em>
+              <em className="futsal-team-count">{members.length}</em>
             </header>
             <div className="futsal-token-grid">
-              {teamPlayers(team).map((player) => (
+              {members.map((player) => (
                 <Token
                   key={player.id}
                   player={player}
@@ -60,10 +63,11 @@ export function FutsalTeams({ roster, players, futsal, onPointerDown, drag, hove
                   ghost={drag?.id === player.id && drag?.moved}
                 />
               ))}
-              {!data.teams[team].length && <span className="futsal-empty">여기로 끌어다 놓기</span>}
+              {!members.length && <span className="futsal-empty">여기로 끌어다 놓기</span>}
             </div>
           </section>
-        ))}
+          )
+        })}
       </div>
       {boardMode && drag?.id && (
         <span className="futsal-drag-hint">

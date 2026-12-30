@@ -203,7 +203,7 @@ function normalizeRoster(roster) {
 // 경기 정규화/검증
 // ---------------------------------------------------------------------------
 
-function normalizeQuarter(quarter) {
+function normalizeQuarter(quarter, attendingIds = null) {
   if (quarter === null || quarter === undefined) quarter = {}
   if (!isPlainObject(quarter)) badRequest('each quarter must be an object')
 
@@ -259,6 +259,9 @@ function normalizeQuarter(quarter) {
       badRequest('a player can be in at most one pair')
     }
     if (!positions[base] || !positions[sub]) continue
+    // 교체 페어는 두 선수가 그 경기에 다 참석해야 성립한다(클라이언트 normalizeQuarter 와 같은 규칙).
+    // 다른 쿼터에서 불참으로 바뀐 선수의 페어가 남아 있으면 짝이 작전판에서 사라지므로 풀어 준다.
+    if (attendingIds && !(attendingIds.has(base) && attendingIds.has(sub))) continue
     paired.add(base)
     paired.add(sub)
     // 페어는 한 자리: 교체 선수 좌표를 기준선수 자리로 맞춘다
@@ -309,8 +312,8 @@ function normalizeMatch(input, date) {
 
   const rawQuarters = input.quarters === undefined ? [] : input.quarters
   if (!Array.isArray(rawQuarters)) badRequest('quarters must be an array')
-  const quarters = rawQuarters.slice(0, 4).map(normalizeQuarter)
-  while (quarters.length < 4) quarters.push(normalizeQuarter({}))
+  const quarters = rawQuarters.slice(0, 4).map((q) => normalizeQuarter(q, new Set(Object.keys(attendance))))
+  while (quarters.length < 4) quarters.push(normalizeQuarter({}, new Set(Object.keys(attendance))))
 
   return {
     ...input,
